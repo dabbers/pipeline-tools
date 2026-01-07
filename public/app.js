@@ -447,10 +447,30 @@ class PipelineApp {
       // Param change listeners
       stepDiv.querySelectorAll('input, select').forEach(input => {
         input.addEventListener('change', (e) => {
-          // Handle input file selector
+          // Handle input file selector (single file)
           if (e.target.dataset.inputFile !== undefined) {
             if (!step.input) step.input = { type: 'upload' };
             step.input.fileId = e.target.value || undefined;
+            return;
+          }
+          
+          // Handle multi-file checkboxes
+          if (e.target.dataset.multiFile !== undefined) {
+            if (!step.input) step.input = { type: 'multi-upload', fileIds: [] };
+            step.input.type = 'multi-upload';
+            if (!step.input.fileIds) step.input.fileIds = [];
+            
+            const fileId = e.target.dataset.multiFile;
+            if (e.target.checked) {
+              // Add to selected files (at the end)
+              if (!step.input.fileIds.includes(fileId)) {
+                step.input.fileIds.push(fileId);
+              }
+            } else {
+              // Remove from selected files
+              step.input.fileIds = step.input.fileIds.filter(id => id !== fileId);
+            }
+            this.syncToUrl(true);
             return;
           }
           
@@ -469,8 +489,31 @@ class PipelineApp {
   renderParams(step, toolDef, stepIndex) {
     let html = '';
     
-    // For first step, show file selector if there are multiple files
-    if (stepIndex === 0 && this.inputType === 'upload' && this.inputFiles.size > 1) {
+    // For multi-input tools, show file selector for selecting multiple files
+    if (toolDef?.multiInput && this.inputType === 'upload' && this.inputFiles.size > 0) {
+      const selectedFiles = step.input?.fileIds || [];
+      const fileCheckboxes = Array.from(this.inputFiles.entries()).map(([id, data]) => {
+        const checked = selectedFiles.includes(id) ? 'checked' : '';
+        return `
+          <label class="file-checkbox">
+            <input type="checkbox" data-multi-file="${id}" ${checked}>
+            <span class="file-checkbox-label">${data.name} (${id})</span>
+          </label>
+        `;
+      }).join('');
+      
+      html += `
+        <div class="param-group multi-file-select">
+          <label>Select Files (order matters - first checked = first page)</label>
+          <div class="file-checkboxes">
+            ${fileCheckboxes}
+          </div>
+          <small class="file-order-hint">Drag to reorder (coming soon) or check in desired order</small>
+        </div>
+      `;
+    }
+    // For first step with single-input tools, show file selector if there are multiple files
+    else if (stepIndex === 0 && this.inputType === 'upload' && this.inputFiles.size > 1) {
       const currentFileId = step.input?.fileId || '';
       const fileOptions = Array.from(this.inputFiles.entries()).map(([id, data]) => 
         `<option value="${id}" ${currentFileId === id ? 'selected' : ''}>${data.name} (${id})</option>`
@@ -641,6 +684,10 @@ class PipelineApp {
         break;
       case 'audio':
         outputArea.innerHTML = `<audio controls src="data:${result.mimeType || 'audio/mpeg'};base64,${result.data}"></audio>`;
+        break;
+      case 'pdf':
+        outputArea.innerHTML = `<embed src="data:application/pdf;base64,${result.data}" type="application/pdf" width="100%" height="500px" />
+          <p class="pdf-fallback">If the PDF doesn't display, <a href="data:application/pdf;base64,${result.data}" download="output.pdf">click here to download</a></p>`;
         break;
       default:
         outputArea.innerHTML = `<pre>${result.data}</pre>`;

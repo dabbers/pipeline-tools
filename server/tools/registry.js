@@ -181,6 +181,18 @@ export const TOOL_REGISTRY = {
         { name: 'resize', type: 'select', required: false, options: ['largest', 'first', 'last'], default: 'largest', description: 'How to determine output size' },
         { name: 'blend', type: 'select', required: false, options: ['over', 'add', 'multiply', 'screen'], default: 'over', description: 'Blend mode for layers' }
       ]
+    },
+    {
+      name: 'convert',
+      category: 'image',
+      description: 'Convert image to a different format. Input format is auto-detected.',
+      inputTypes: ['image'],
+      outputType: 'image',
+      params: [
+        { name: 'format', type: 'select', required: true, options: ['jpeg', 'jpg', 'png', 'webp', 'gif', 'avif', 'tiff', 'heif'], description: 'Output format' },
+        { name: 'quality', type: 'number', required: false, default: 80, min: 1, max: 100, description: 'Quality for lossy formats (jpeg, webp, avif, tiff, heif)' },
+        { name: 'compressionLevel', type: 'number', required: false, default: 6, min: 0, max: 9, description: 'Compression level for PNG (0-9)' }
+      ]
     }
   ],
   pdf: [

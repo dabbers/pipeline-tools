@@ -94,6 +94,17 @@ export async function executePipeline(pipeline, inputData, files = {}) {
 async function resolveInput(inputSpec, inputData, files, previousResults) {
   switch (inputSpec.type) {
     case 'upload':
+      // Check for specific fileId first (multi-file support)
+      if (inputSpec.fileId && files[inputSpec.fileId]) {
+        const file = files[inputSpec.fileId];
+        return {
+          type: detectType(file.mimetype),
+          data: file.buffer,
+          mimeType: file.mimetype,
+          fileId: inputSpec.fileId
+        };
+      }
+      // Legacy: check for stepId
       if (inputSpec.stepId && files[inputSpec.stepId]) {
         const file = files[inputSpec.stepId];
         return {
@@ -102,7 +113,7 @@ async function resolveInput(inputSpec, inputData, files, previousResults) {
           mimeType: file.mimetype
         };
       }
-      // Fall through to use inputData
+      // Fall through to use inputData (first/default file)
       if (inputData.file) {
         return {
           type: detectType(inputData.file.mimetype),

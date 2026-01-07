@@ -33,11 +33,12 @@
           <div class="drop-zone" id="dropZone">
             <div class="drop-zone-content">
               <span class="drop-icon">📁</span>
-              <p>Drag & drop a file here, or click to browse</p>
-              <input type="file" id="fileInput" hidden>
+              <p>Drag & drop files here, or click to browse</p>
+              <small class="drop-hint">Multiple files supported</small>
+              <input type="file" id="fileInput" hidden multiple>
             </div>
           </div>
-          <div id="filePreview" class="file-preview hidden"></div>
+          <div id="fileList" class="file-list"></div>
         </div>
         
         <div class="tab-content" id="url-tab">

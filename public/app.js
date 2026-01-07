@@ -564,15 +564,18 @@ class PipelineApp {
       
       // Set input based on first step
       if (this.pipeline.steps.length > 0) {
-        this.pipeline.steps[0].input = { type: this.inputType };
+        const existingInput = this.pipeline.steps[0].input || {};
+        this.pipeline.steps[0].input = { ...existingInput, type: this.inputType };
         if (this.inputType === 'url') {
           this.pipeline.steps[0].input.url = this.inputUrl;
         } else if (this.inputType === 'text') {
           this.pipeline.steps[0].input.value = this.inputText;
         } else if (this.inputType === 'upload' && this.inputFiles.size > 0) {
           // Default to first file if not specified
-          const firstFileId = this.inputFiles.keys().next().value;
-          this.pipeline.steps[0].input.fileId = this.pipeline.steps[0].input.fileId || firstFileId;
+          if (!this.pipeline.steps[0].input.fileId) {
+            const firstFileId = this.inputFiles.keys().next().value;
+            this.pipeline.steps[0].input.fileId = firstFileId;
+          }
         }
       }
       

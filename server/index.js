@@ -18,12 +18,66 @@ app.use(cors());
 app.use(express.json({ limit: '100mb' }));
 app.use(express.static(path.join(__dirname, '..', 'public')));
 
-// File upload handling
+// File upload handling with size limits
+const MAX_VIDEO_SIZE = 500 * 1024 * 1024; // 500MB
+const MAX_IMAGE_SIZE = 10 * 1024 * 1024;  // 10MB
+const MAX_OTHER_SIZE = 100 * 1024 * 1024; // 100MB for other files
+
 const storage = multer.memoryStorage();
 const upload = multer({
   storage,
-  limits: { fileSize: 100 * 1024 * 1024 } // 100MB limit
+  limits: { fileSize: MAX_VIDEO_SIZE }, // Allow up to 500MB (videos)
+  fileFilter: (req, file, cb) => {
+    // Check file size based on type
+    // Note: We can't check size in fileFilter, so we validate after upload
+    cb(null, true);
+  }
 });
+
+// Middleware to validate file sizes after upload
+const validateFileSize = (req, res, next) => {
+  const files = req.files || (req.file ? [req.file] : []);
+  
+  for (const file of files) {
+    const isVideo = file.mimetype?.startsWith('video/');
+    const isImage = file.mimetype?.startsWith('image/');
+    
+    if (isVideo && file.size > MAX_VIDEO_SIZE) {
+      return res.status(413).json({
+        success: false,
+        errors: [{
+          code: 'E1010',
+          message: `Video file too large. Maximum size is 500MB, got ${(file.size / (1024 * 1024)).toFixed(1)}MB`,
+          recoverable: false
+        }]
+      });
+    }
+    
+    if (isImage && file.size > MAX_IMAGE_SIZE) {
+      return res.status(413).json({
+        success: false,
+        errors: [{
+          code: 'E1011',
+          message: `Image file too large. Maximum size is 10MB, got ${(file.size / (1024 * 1024)).toFixed(1)}MB`,
+          recoverable: false
+        }]
+      });
+    }
+    
+    if (!isVideo && !isImage && file.size > MAX_OTHER_SIZE) {
+      return res.status(413).json({
+        success: false,
+        errors: [{
+          code: 'E1012',
+          message: `File too large. Maximum size is 100MB, got ${(file.size / (1024 * 1024)).toFixed(1)}MB`,
+          recoverable: false
+        }]
+      });
+    }
+  }
+  
+  next();
+};
 
 // API Routes
 
@@ -61,7 +115,7 @@ app.post('/api/pipeline/validate', (req, res) => {
 });
 
 // Execute pipeline
-app.post('/api/pipeline/execute', upload.any(), async (req, res) => {
+app.post('/api/pipeline/execute', upload.any(), validateFileSize, async (req, res) => {
   try {
     let pipeline;
     let options = {};
@@ -104,8 +158,11 @@ app.post('/api/pipeline/execute', upload.any(), async (req, res) => {
     }
     
     // Prepare input data
+    // For backward compatibility, also check for 'file' or 'input' fields
+    const defaultFile = files['file'] || files['input'] || req.files?.[0];
     const inputData = {
-      file: req.files?.[0] || files['file'] || files['input'],
+      file: defaultFile,
+      files: files, // Pass all files for multi-file support
       text: req.body.text || req.body.inputText
     };
     
@@ -147,7 +204,7 @@ app.post('/api/pipeline/execute', upload.any(), async (req, res) => {
 });
 
 // Execute single tool
-app.post('/api/tools/:category/:name/execute', upload.single('file'), async (req, res) => {
+app.post('/api/tools/:category/:name/execute', upload.single('file'), validateFileSize, async (req, res) => {
   try {
     const { category, name } = req.params;
     const toolDef = getToolDefinition(category, name);

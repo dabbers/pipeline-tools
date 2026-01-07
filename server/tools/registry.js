@@ -82,6 +82,16 @@ export const TOOL_REGISTRY = {
       params: [
         { name: 'format', type: 'select', required: false, default: 'csv', options: ['csv', 'json'], description: 'Output format' }
       ]
+    },
+    {
+      name: 'grab-frame',
+      category: 'video',
+      description: 'Extract a single frame from video at specified timestamp',
+      inputTypes: ['video'],
+      outputType: 'image',
+      params: [
+        { name: 'ms', type: 'number', required: true, min: 0, description: 'Timestamp in milliseconds' }
+      ]
     }
   ],
   image: [

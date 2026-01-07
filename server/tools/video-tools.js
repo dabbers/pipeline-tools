@@ -304,5 +304,61 @@ export const videoTools = {
       return { type: 'text', data: JSON.stringify({ width, height }) };
     }
     return { type: 'text', data: `${width},${height}` };
+  },
+
+  'grab-frame': async (input, params) => {
+    const ms = params.ms;
+    if (ms === undefined || ms < 0) {
+      throw new Error('ms must be a non-negative number');
+    }
+    
+    // Convert milliseconds to seconds for ffmpeg
+    const seconds = ms / 1000;
+    
+    await ensureTempDir();
+    const inputFile = path.join(TEMP_DIR, `input-${uuidv4()}.mp4`);
+    const outputFile = path.join(TEMP_DIR, `frame-${uuidv4()}.png`);
+    
+    await fs.writeFile(inputFile, input.data);
+    
+    return new Promise((resolve, reject) => {
+      const ffmpeg = spawn('ffmpeg', [
+        '-y',
+        '-ss', String(seconds),
+        '-i', inputFile,
+        '-frames:v', '1',
+        '-q:v', '2',
+        outputFile
+      ]);
+      
+      let stderr = '';
+      ffmpeg.stderr.on('data', (data) => {
+        stderr += data.toString();
+      });
+      
+      ffmpeg.on('close', async (code) => {
+        try {
+          if (code !== 0) {
+            reject(new Error(`FFmpeg frame extraction failed: ${stderr}`));
+            return;
+          }
+          const result = await fs.readFile(outputFile);
+          resolve({
+            type: 'image',
+            data: result,
+            mimeType: 'image/png'
+          });
+        } finally {
+          fs.unlink(inputFile).catch(() => {});
+          fs.unlink(outputFile).catch(() => {});
+        }
+      });
+      
+      ffmpeg.on('error', (err) => {
+        fs.unlink(inputFile).catch(() => {});
+        fs.unlink(outputFile).catch(() => {});
+        reject(err);
+      });
+    });
   }
 };

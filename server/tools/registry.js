@@ -173,7 +173,7 @@ export const TOOL_REGISTRY = {
     {
       name: 'stack',
       category: 'image',
-      description: 'Stack multiple images on top of each other, preserving transparency. First image is top layer, last is bottom.',
+      description: 'Stack all uploaded images on top of each other, preserving transparency. First image is top layer, last is bottom.',
       inputTypes: ['image'],
       outputType: 'image',
       multiInput: true,

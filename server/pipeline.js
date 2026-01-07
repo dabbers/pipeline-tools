@@ -68,42 +68,9 @@ export async function executePipeline(pipeline, inputData, files = {}) {
     try {
       let result;
       
-      // Handle multi-input tools (like stack, pdf/create)
-      if (toolDef.multiInput && step.input.type === 'multi-upload') {
-        // Collect all files from specified file IDs
-        const fileInputs = [];
-        for (const fileId of (step.input.fileIds || [])) {
-          const file = files[fileId];
-          if (file) {
-            fileInputs.push({
-              type: detectType(file.mimetype),
-              data: file.buffer,
-              mimeType: file.mimetype
-            });
-          }
-        }
-        
-        // Create multi-file input based on tool category
-        if (category === 'pdf') {
-          // PDF tools expect a 'files' array
-          currentInput = {
-            type: 'multi',
-            files: fileInputs,
-            data: fileInputs[0]?.data // For fallback compatibility
-          };
-        } else {
-          // Image tools expect an 'images' array (legacy behavior)
-          currentInput = {
-            type: 'image',
-            images: fileInputs,
-            data: fileInputs[0]?.data // For fallback compatibility
-          };
-        }
-        
-        result = await executor(currentInput, step.params || {});
-      } else {
-        result = await executor(currentInput, step.params || {});
-      }
+      // For multi-input tools, currentInput should already have the correct structure
+      // from resolveInput (with 'images' or 'files' array populated)
+      result = await executor(currentInput, step.params || {});
       
       results[step.id] = result;
       currentInput = result;
@@ -190,25 +157,41 @@ async function resolveInput(inputSpec, inputData, files, previousResults) {
       };
     
     case 'multi-upload':
-      // Collect all images from specified file IDs
-      const imageInputs = [];
-      for (const fileId of (inputSpec.fileIds || [])) {
+      // Collect all files from specified file IDs, or ALL uploaded files if none specified
+      const allFileInputs = [];
+      const imageFileInputs = [];
+      const fileIdsToUse = inputSpec.fileIds && inputSpec.fileIds.length > 0 
+        ? inputSpec.fileIds 
+        : Object.keys(files);
+      
+      for (const fileId of fileIdsToUse) {
         const file = files[fileId];
         if (file) {
-          imageInputs.push({
-            type: detectType(file.mimetype),
+          const fileType = detectType(file.mimetype);
+          const fileInput = {
+            type: fileType,
             data: file.buffer,
-            mimeType: file.mimetype
-          });
+            mimeType: file.mimetype,
+            fileId: fileId
+          };
+          allFileInputs.push(fileInput);
+          if (fileType === 'image') {
+            imageFileInputs.push(fileInput);
+          }
         }
       }
-      if (imageInputs.length === 0) {
+      
+      if (allFileInputs.length === 0) {
         return null;
       }
+      
+      // Return object with both 'files' (all files) and 'images' (image files only)
+      // Tools can use whichever is appropriate
       return {
-        type: 'image',
-        images: imageInputs,
-        data: imageInputs[0]?.data // For fallback compatibility
+        type: imageFileInputs.length > 0 ? 'image' : 'multi',
+        files: allFileInputs,
+        images: imageFileInputs,
+        data: allFileInputs[0]?.data // For fallback compatibility
       };
       
     case 'previous':

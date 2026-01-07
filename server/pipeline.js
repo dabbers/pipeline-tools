@@ -1,13 +1,15 @@
 // Pipeline execution engine
 import { textTools } from './tools/text-tools.js';
-import { imageTools } from './tools/image-tools.js';
+import { imageTools, stackImages } from './tools/image-tools.js';
 import { videoTools } from './tools/video-tools.js';
+import { pdfTools } from './tools/pdf-tools.js';
 import { getToolDefinition } from './tools/registry.js';
 
 const toolExecutors = {
   text: textTools,
   image: imageTools,
-  video: videoTools
+  video: videoTools,
+  pdf: pdfTools
 };
 
 export async function executePipeline(pipeline, inputData, files = {}) {
@@ -64,7 +66,45 @@ export async function executePipeline(pipeline, inputData, files = {}) {
     }
     
     try {
-      const result = await executor(currentInput, step.params || {});
+      let result;
+      
+      // Handle multi-input tools (like stack, pdf/create)
+      if (toolDef.multiInput && step.input.type === 'multi-upload') {
+        // Collect all files from specified file IDs
+        const fileInputs = [];
+        for (const fileId of (step.input.fileIds || [])) {
+          const file = files[fileId];
+          if (file) {
+            fileInputs.push({
+              type: detectType(file.mimetype),
+              data: file.buffer,
+              mimeType: file.mimetype
+            });
+          }
+        }
+        
+        // Create multi-file input based on tool category
+        if (category === 'pdf') {
+          // PDF tools expect a 'files' array
+          currentInput = {
+            type: 'multi',
+            files: fileInputs,
+            data: fileInputs[0]?.data // For fallback compatibility
+          };
+        } else {
+          // Image tools expect an 'images' array (legacy behavior)
+          currentInput = {
+            type: 'image',
+            images: fileInputs,
+            data: fileInputs[0]?.data // For fallback compatibility
+          };
+        }
+        
+        result = await executor(currentInput, step.params || {});
+      } else {
+        result = await executor(currentInput, step.params || {});
+      }
+      
       results[step.id] = result;
       currentInput = result;
     } catch (err) {
@@ -147,6 +187,28 @@ async function resolveInput(inputSpec, inputData, files, previousResults) {
       return {
         type: 'text',
         data: inputSpec.value || inputData.text || ''
+      };
+    
+    case 'multi-upload':
+      // Collect all images from specified file IDs
+      const imageInputs = [];
+      for (const fileId of (inputSpec.fileIds || [])) {
+        const file = files[fileId];
+        if (file) {
+          imageInputs.push({
+            type: detectType(file.mimetype),
+            data: file.buffer,
+            mimeType: file.mimetype
+          });
+        }
+      }
+      if (imageInputs.length === 0) {
+        return null;
+      }
+      return {
+        type: 'image',
+        images: imageInputs,
+        data: imageInputs[0]?.data // For fallback compatibility
       };
       
     case 'previous':

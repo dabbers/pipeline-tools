@@ -169,6 +169,34 @@ export const TOOL_REGISTRY = {
         { name: 'width', type: 'number', required: true, min: 1, description: 'Crop width' },
         { name: 'height', type: 'number', required: true, min: 1, description: 'Crop height' }
       ]
+    },
+    {
+      name: 'stack',
+      category: 'image',
+      description: 'Stack multiple images on top of each other, preserving transparency. First image is top layer, last is bottom.',
+      inputTypes: ['image'],
+      outputType: 'image',
+      multiInput: true,
+      params: [
+        { name: 'resize', type: 'select', required: false, options: ['largest', 'first', 'last'], default: 'largest', description: 'How to determine output size' },
+        { name: 'blend', type: 'select', required: false, options: ['over', 'add', 'multiply', 'screen'], default: 'over', description: 'Blend mode for layers' }
+      ]
+    }
+  ],
+  pdf: [
+    {
+      name: 'create',
+      category: 'pdf',
+      description: 'Create a PDF from multiple files (images and text). Each file becomes a page.',
+      inputTypes: ['image', 'text'],
+      outputType: 'pdf',
+      multiInput: true,
+      params: [
+        { name: 'pageSize', type: 'select', required: false, default: 'letter', options: ['letter', 'a4', 'legal'], description: 'PDF page size' },
+        { name: 'margin', type: 'number', required: false, default: 50, min: 0, max: 200, description: 'Page margin in points' },
+        { name: 'fontSize', type: 'number', required: false, default: 12, min: 6, max: 72, description: 'Font size for text pages' },
+        { name: 'fontFamily', type: 'select', required: false, default: 'Helvetica', options: ['Helvetica', 'Times-Roman', 'Courier'], description: 'Font family for text pages' }
+      ]
     }
   ],
   text: [

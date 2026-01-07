@@ -608,17 +608,24 @@ class PipelineApp {
       // Set input based on first step
       if (this.pipeline.steps.length > 0) {
         const existingInput = this.pipeline.steps[0].input || {};
-        this.pipeline.steps[0].input = { ...existingInput, type: this.inputType };
-        if (this.inputType === 'url') {
+        // Preserve 'multi-upload' type if already set (for multi-file tools like PDF create)
+        const inputType = existingInput.type === 'multi-upload' ? 'multi-upload' : this.inputType;
+        this.pipeline.steps[0].input = { ...existingInput, type: inputType };
+        if (inputType === 'url') {
           this.pipeline.steps[0].input.url = this.inputUrl;
-        } else if (this.inputType === 'text') {
+        } else if (inputType === 'text') {
           this.pipeline.steps[0].input.value = this.inputText;
-        } else if (this.inputType === 'upload' && this.inputFiles.size > 0) {
+        } else if (inputType === 'upload' && this.inputFiles.size > 0) {
           // Default to first file if not specified
           if (!this.pipeline.steps[0].input.fileId) {
             const firstFileId = this.inputFiles.keys().next().value;
             this.pipeline.steps[0].input.fileId = firstFileId;
           }
+        }
+        // For multi-upload, ensure fileIds is set
+        if (inputType === 'multi-upload' && (!existingInput.fileIds || existingInput.fileIds.length === 0)) {
+          // Default to all files if none selected
+          this.pipeline.steps[0].input.fileIds = Array.from(this.inputFiles.keys());
         }
       }
       

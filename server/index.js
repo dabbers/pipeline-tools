@@ -1,0 +1,218 @@
+// Pipeline Tools Server
+import express from 'express';
+import cors from 'cors';
+import multer from 'multer';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import { TOOL_REGISTRY, getToolDefinition, getAllTools } from './tools/registry.js';
+import { executePipeline, validatePipeline } from './pipeline.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const app = express();
+const PORT = process.env.PORT || 8000;
+
+// Middleware
+app.use(cors());
+app.use(express.json({ limit: '100mb' }));
+app.use(express.static(path.join(__dirname, '..', 'public')));
+
+// File upload handling
+const storage = multer.memoryStorage();
+const upload = multer({
+  storage,
+  limits: { fileSize: 100 * 1024 * 1024 } // 100MB limit
+});
+
+// API Routes
+
+// List all tools
+app.get('/api/tools', (req, res) => {
+  res.json({ categories: getAllTools() });
+});
+
+// List tools by category
+app.get('/api/tools/:category', (req, res) => {
+  const tools = TOOL_REGISTRY[req.params.category];
+  if (!tools) {
+    return res.status(404).json({ error: 'Category not found' });
+  }
+  res.json({ tools });
+});
+
+// Get single tool definition
+app.get('/api/tools/:category/:name', (req, res) => {
+  const tool = getToolDefinition(req.params.category, req.params.name);
+  if (!tool) {
+    return res.status(404).json({ error: 'Tool not found' });
+  }
+  res.json(tool);
+});
+
+// Validate pipeline
+app.post('/api/pipeline/validate', (req, res) => {
+  const { pipeline } = req.body;
+  if (!pipeline) {
+    return res.status(400).json({ error: 'Pipeline is required' });
+  }
+  const result = validatePipeline(pipeline);
+  res.json(result);
+});
+
+// Execute pipeline
+app.post('/api/pipeline/execute', upload.any(), async (req, res) => {
+  try {
+    let pipeline;
+    let options = {};
+    
+    // Parse pipeline from form data or JSON body
+    if (req.body.pipeline) {
+      pipeline = typeof req.body.pipeline === 'string' 
+        ? JSON.parse(req.body.pipeline) 
+        : req.body.pipeline;
+    }
+    
+    if (req.body.options) {
+      options = typeof req.body.options === 'string'
+        ? JSON.parse(req.body.options)
+        : req.body.options;
+    }
+    
+    if (!pipeline) {
+      return res.status(400).json({
+        success: false,
+        errors: [{ code: 'E1001', message: 'Pipeline is required' }]
+      });
+    }
+    
+    // Validate pipeline
+    const validation = validatePipeline(pipeline);
+    if (!validation.valid) {
+      return res.status(400).json({
+        success: false,
+        errors: validation.errors
+      });
+    }
+    
+    // Prepare files map
+    const files = {};
+    if (req.files) {
+      for (const file of req.files) {
+        files[file.fieldname] = file;
+      }
+    }
+    
+    // Prepare input data
+    const inputData = {
+      file: req.files?.[0] || files['file'] || files['input'],
+      text: req.body.text || req.body.inputText
+    };
+    
+    // Execute
+    const startTime = Date.now();
+    const result = await executePipeline(pipeline, inputData, files);
+    const totalTime = Date.now() - startTime;
+    
+    // Format response
+    const response = {
+      success: true,
+      result: formatResult(result.result),
+      timing: {
+        total: totalTime,
+        steps: result.timings
+      }
+    };
+    
+    if (options.returnIntermediates) {
+      response.intermediates = {};
+      for (const [stepId, stepResult] of Object.entries(result.intermediates)) {
+        response.intermediates[stepId] = formatResult(stepResult);
+      }
+    }
+    
+    res.json(response);
+    
+  } catch (err) {
+    console.error('Pipeline execution error:', err);
+    res.status(500).json({
+      success: false,
+      errors: [err.code ? err : {
+        code: 'E2001',
+        message: err.message || 'Pipeline execution failed',
+        recoverable: false
+      }]
+    });
+  }
+});
+
+// Execute single tool
+app.post('/api/tools/:category/:name/execute', upload.single('file'), async (req, res) => {
+  try {
+    const { category, name } = req.params;
+    const toolDef = getToolDefinition(category, name);
+    
+    if (!toolDef) {
+      return res.status(404).json({ error: 'Tool not found' });
+    }
+    
+    // Build a single-step pipeline
+    const pipeline = {
+      version: '1.0',
+      steps: [{
+        id: 'single',
+        tool: `${category}/${name}`,
+        params: req.body.params || {},
+        input: { type: req.file ? 'upload' : 'text' }
+      }]
+    };
+    
+    const inputData = {
+      file: req.file,
+      text: req.body.input || req.body.text
+    };
+    
+    const result = await executePipeline(pipeline, inputData, {});
+    
+    res.json({
+      success: true,
+      result: formatResult(result.result)
+    });
+    
+  } catch (err) {
+    console.error('Tool execution error:', err);
+    res.status(500).json({
+      success: false,
+      error: err.message || 'Tool execution failed'
+    });
+  }
+});
+
+// Health check
+app.get('/api/health', (req, res) => {
+  res.json({ status: 'ok', timestamp: new Date().toISOString() });
+});
+
+function formatResult(result) {
+  if (!result) return null;
+  
+  const formatted = {
+    type: result.type,
+    mimeType: result.mimeType
+  };
+  
+  if (result.type === 'text') {
+    formatted.data = result.data;
+  } else if (Buffer.isBuffer(result.data)) {
+    formatted.data = result.data.toString('base64');
+  } else if (result.data) {
+    formatted.data = result.data;
+  }
+  
+  return formatted;
+}
+
+// Start server
+app.listen(PORT, '0.0.0.0', () => {
+  console.log(`Pipeline Tools server running on http://localhost:${PORT}`);
+});

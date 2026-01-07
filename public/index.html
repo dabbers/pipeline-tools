@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pipeline Tools</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js"></script>
+</head>
+<body>
+  <header>
+    <div class="header-content">
+      <h1>⚡ Pipeline Tools</h1>
+      <nav>
+        <button id="shareBtn" class="btn btn-secondary">Share Pipeline</button>
+        <button id="helpBtn" class="btn btn-ghost">Help</button>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <div class="pipeline-container">
+      <!-- Input Panel -->
+      <section class="panel input-panel">
+        <h2>📥 Input</h2>
+        <div class="input-tabs">
+          <button class="tab-btn active" data-tab="upload">Upload</button>
+          <button class="tab-btn" data-tab="url">URL</button>
+          <button class="tab-btn" data-tab="text">Text</button>
+        </div>
+        
+        <div class="tab-content active" id="upload-tab">
+          <div class="drop-zone" id="dropZone">
+            <div class="drop-zone-content">
+              <span class="drop-icon">📁</span>
+              <p>Drag & drop a file here, or click to browse</p>
+              <input type="file" id="fileInput" hidden>
+            </div>
+          </div>
+          <div id="filePreview" class="file-preview hidden"></div>
+        </div>
+        
+        <div class="tab-content" id="url-tab">
+          <input type="url" id="urlInput" class="text-input" placeholder="https://example.com/file.mp4">
+          <button id="fetchUrl" class="btn btn-secondary">Fetch</button>
+          <div id="urlPreview" class="file-preview hidden"></div>
+        </div>
+        
+        <div class="tab-content" id="text-tab">
+          <textarea id="textInput" class="text-input" placeholder="Enter text here..."></textarea>
+          <div class="text-stats">
+            <span id="charCount">0 chars</span>
+            <span id="byteCount">0 bytes</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Pipeline Builder -->
+      <section class="panel pipeline-panel">
+        <h2>🔧 Pipeline</h2>
+        <div id="pipelineSteps" class="pipeline-steps"></div>
+        <button id="addStepBtn" class="btn btn-primary add-step-btn">+ Add Step</button>
+      </section>
+
+      <!-- Execute -->
+      <div class="execute-section">
+        <button id="executeBtn" class="btn btn-execute">▶ Execute Pipeline</button>
+        <label class="checkbox-label">
+          <input type="checkbox" id="showIntermediates">
+          Show intermediate results
+        </label>
+      </div>
+
+      <!-- Output Panel -->
+      <section class="panel output-panel">
+        <h2>📤 Output</h2>
+        <div id="outputArea" class="output-area">
+          <p class="placeholder-text">Execute the pipeline to see results</p>
+        </div>
+        <div id="outputActions" class="output-actions hidden">
+          <button id="downloadBtn" class="btn btn-secondary">Download</button>
+          <button id="copyBtn" class="btn btn-secondary">Copy</button>
+          <button id="useAsInputBtn" class="btn btn-secondary">Use as Input</button>
+        </div>
+      </section>
+    </div>
+
+    <!-- Intermediates Panel -->
+    <section id="intermediatesPanel" class="panel intermediates-panel hidden">
+      <h2>📊 Intermediate Results</h2>
+      <div id="intermediatesContainer"></div>
+    </section>
+  </main>
+
+  <!-- Tool Selector Modal -->
+  <div id="toolModal" class="modal hidden">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3>Select a Tool</h3>
+        <button class="modal-close">&times;</button>
+      </div>
+      <input type="text" id="toolSearch" class="text-input" placeholder="Search tools...">
+      <div class="compatible-hint" id="compatibleHint"></div>
+      <div id="toolList" class="tool-list"></div>
+    </div>
+  </div>
+
+  <!-- Share Modal -->
+  <div id="shareModal" class="modal hidden">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3>Share Pipeline</h3>
+        <button class="modal-close">&times;</button>
+      </div>
+      <div class="share-options">
+        <label class="checkbox-label">
+          <input type="checkbox" id="includeInput">
+          Include input source (URL/text)
+        </label>
+        <label class="checkbox-label">
+          <input type="checkbox" id="autoExecute">
+          Auto-execute when opened
+        </label>
+      </div>
+      <div class="share-url-container">
+        <input type="text" id="shareUrl" class="text-input" readonly>
+      </div>
+      <div class="share-actions">
+        <button id="copyShareLink" class="btn btn-primary">Copy Link</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Help Modal -->
+  <div id="helpModal" class="modal hidden">
+    <div class="modal-content modal-large">
+      <div class="modal-header">
+        <h3>How to Use Pipeline Tools</h3>
+        <button class="modal-close">&times;</button>
+      </div>
+      <div class="help-content">
+        <h4>Getting Started</h4>
+        <ol>
+          <li><strong>Add Input:</strong> Upload a file, enter a URL, or type text in the Input panel</li>
+          <li><strong>Build Pipeline:</strong> Click "+ Add Step" to add processing tools</li>
+          <li><strong>Configure Tools:</strong> Set parameters for each tool in your pipeline</li>
+          <li><strong>Execute:</strong> Click "Execute Pipeline" to process your data</li>
+          <li><strong>Get Results:</strong> Download, copy, or use the output as input for another pipeline</li>
+        </ol>
+        
+        <h4>Available Tools</h4>
+        <ul>
+          <li><strong>Video:</strong> Truncate, resize, compress, extract audio</li>
+          <li><strong>Image:</strong> Resize, compress, rotate, flip, crop, grayscale</li>
+          <li><strong>Text:</strong> Base64, JSON format, URL encode, hash, calculate, and more</li>
+        </ul>
+        
+        <h4>Sharing</h4>
+        <p>Click "Share Pipeline" to get a URL that encodes your entire pipeline configuration. Anyone with the link can run the same pipeline!</p>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

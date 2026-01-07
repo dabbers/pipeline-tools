@@ -1,0 +1,16 @@
+[Unit]
+Description=Pipeline Tools Web Application
+After=network.target
+
+[Service]
+Type=simple
+User=exedev
+WorkingDirectory=/home/exedev/pipeline-tools
+ExecStart=/usr/bin/node /home/exedev/pipeline-tools/server/index.js
+Restart=always
+RestartSec=10
+Environment=PORT=8000
+Environment=NODE_ENV=production
+
+[Install]
+WantedBy=multi-user.target

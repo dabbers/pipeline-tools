@@ -8,10 +8,12 @@ class PipelineApp {
     };
     this.tools = {};
     this.inputType = 'upload';
-    this.inputFile = null;
+    this.inputFiles = new Map(); // Map of fileId -> {file, id, name}
+    this.nextFileId = 1;
     this.inputUrl = '';
     this.inputText = '';
     this.lastResult = null;
+    this.syncDebounceTimer = null;
     
     this.init();
   }
@@ -54,12 +56,13 @@ class PipelineApp {
       e.preventDefault();
       dropZone.classList.remove('dragover');
       if (e.dataTransfer.files.length) {
-        this.handleFileSelect(e.dataTransfer.files[0]);
+        this.handleFilesSelect(Array.from(e.dataTransfer.files));
       }
     });
     fileInput.addEventListener('change', (e) => {
       if (e.target.files.length) {
-        this.handleFileSelect(e.target.files[0]);
+        this.handleFilesSelect(Array.from(e.target.files));
+        e.target.value = ''; // Reset so same file can be selected again
       }
     });
 
@@ -123,33 +126,77 @@ class PipelineApp {
     this.inputType = tab;
   }
 
-  handleFileSelect(file) {
-    this.inputFile = file;
+  handleFilesSelect(files) {
+    const maxVideoSize = 500 * 1024 * 1024; // 500MB
+    const maxImageSize = 10 * 1024 * 1024;  // 10MB
+    
+    for (const file of files) {
+      // Check file size limits
+      if (file.type.startsWith('video/') && file.size > maxVideoSize) {
+        alert(`Video file "${file.name}" is too large. Maximum size is 500MB. Your file is ${this.formatFileSize(file.size)}.`);
+        continue;
+      }
+      if (file.type.startsWith('image/') && file.size > maxImageSize) {
+        alert(`Image file "${file.name}" is too large. Maximum size is 10MB. Your file is ${this.formatFileSize(file.size)}.`);
+        continue;
+      }
+      
+      const fileId = `file${this.nextFileId++}`;
+      this.inputFiles.set(fileId, {
+        id: fileId,
+        file: file,
+        name: file.name,
+        objectUrl: URL.createObjectURL(file)
+      });
+    }
+    
     this.inputType = 'upload';
+    this.renderFileList();
+  }
+
+  renderFileList() {
+    const container = document.getElementById('fileList');
+    container.innerHTML = '';
     
-    const preview = document.getElementById('filePreview');
-    preview.classList.remove('hidden');
-    
-    let previewHtml = `
-      <div class="file-info">
-        <span class="file-icon">${this.getFileIcon(file.type)}</span>
+    for (const [fileId, fileData] of this.inputFiles) {
+      const file = fileData.file;
+      const item = document.createElement('div');
+      item.className = 'file-list-item';
+      item.dataset.fileId = fileId;
+      
+      let thumbnailHtml = '';
+      if (file.type.startsWith('image/')) {
+        thumbnailHtml = `<img class="file-thumbnail" src="${fileData.objectUrl}" alt="">`;
+      }
+      
+      item.innerHTML = `
+        ${thumbnailHtml || `<span class="file-icon">${this.getFileIcon(file.type)}</span>`}
         <div class="file-details">
           <h4>${file.name}</h4>
           <span>${this.formatFileSize(file.size)} • ${file.type || 'unknown'}</span>
         </div>
-      </div>
-    `;
-    
-    // Add media preview
-    if (file.type.startsWith('image/')) {
-      const url = URL.createObjectURL(file);
-      previewHtml += `<img src="${url}" alt="Preview">`;
-    } else if (file.type.startsWith('video/')) {
-      const url = URL.createObjectURL(file);
-      previewHtml += `<video src="${url}" controls></video>`;
+        <span class="file-id">${fileId}</span>
+        <div class="file-actions">
+          <button class="remove-file" title="Remove">×</button>
+        </div>
+      `;
+      
+      item.querySelector('.remove-file').addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.removeFile(fileId);
+      });
+      
+      container.appendChild(item);
     }
-    
-    preview.innerHTML = previewHtml;
+  }
+
+  removeFile(fileId) {
+    const fileData = this.inputFiles.get(fileId);
+    if (fileData?.objectUrl) {
+      URL.revokeObjectURL(fileData.objectUrl);
+    }
+    this.inputFiles.delete(fileId);
+    this.renderFileList();
   }
 
   async fetchUrl() {
@@ -167,6 +214,8 @@ class PipelineApp {
     if (url.match(/\.(jpg|jpeg|png|gif|webp)$/i)) {
       preview.innerHTML += `<img src="${url}" alt="Preview" onerror="this.style.display='none'">`;
     }
+    
+    this.syncToUrl(true);
   }
 
   handleTextInput() {
@@ -176,6 +225,8 @@ class PipelineApp {
     
     document.getElementById('charCount').textContent = `${text.length} chars`;
     document.getElementById('byteCount').textContent = `${new Blob([text]).size} bytes`;
+    
+    this.syncToUrl(); // Debounced for typing
   }
 
   getFileIcon(mimeType) {
@@ -219,8 +270,13 @@ class PipelineApp {
       // No step before - new step must accept the input type
       if (this.inputType === 'text') {
         compatibleInputTypes = ['text'];
-      } else if (this.inputFile) {
-        compatibleInputTypes = [this.getInputDataType()];
+      } else if (this.inputFiles.size > 0) {
+        // Collect all input types from uploaded files
+        const types = new Set();
+        for (const [fileId] of this.inputFiles) {
+          types.add(this.getInputDataType(fileId));
+        }
+        compatibleInputTypes = Array.from(types);
       }
     }
     
@@ -317,6 +373,7 @@ class PipelineApp {
     }
     
     this.renderPipeline();
+    this.syncToUrl(true);
     document.getElementById('toolModal').classList.add('hidden');
   }
 
@@ -358,7 +415,7 @@ class PipelineApp {
           </div>
         </div>
         <div class="step-content">
-          ${this.renderParams(step, toolDef)}
+          ${this.renderParams(step, toolDef, index)}
           <div class="step-type-indicator">
             ${toolDef?.inputTypes.join(' | ')} → ${toolDef?.outputType}
           </div>
@@ -375,6 +432,7 @@ class PipelineApp {
       stepDiv.querySelector('.delete-step').addEventListener('click', () => {
         this.pipeline.steps = this.pipeline.steps.filter(s => s.id !== step.id);
         this.renderPipeline();
+        this.syncToUrl(true);
       });
       
       stepDiv.querySelector('.move-up').addEventListener('click', () => {
@@ -382,6 +440,7 @@ class PipelineApp {
           [this.pipeline.steps[index - 1], this.pipeline.steps[index]] = 
             [this.pipeline.steps[index], this.pipeline.steps[index - 1]];
           this.renderPipeline();
+          this.syncToUrl(true);
         }
       });
       
@@ -390,16 +449,25 @@ class PipelineApp {
           [this.pipeline.steps[index], this.pipeline.steps[index + 1]] = 
             [this.pipeline.steps[index + 1], this.pipeline.steps[index]];
           this.renderPipeline();
+          this.syncToUrl(true);
         }
       });
       
       // Param change listeners
       stepDiv.querySelectorAll('input, select').forEach(input => {
         input.addEventListener('change', (e) => {
+          // Handle input file selector
+          if (e.target.dataset.inputFile !== undefined) {
+            if (!step.input) step.input = { type: 'upload' };
+            step.input.fileId = e.target.value || undefined;
+            return;
+          }
+          
           let value = e.target.value;
           if (e.target.type === 'number') value = parseFloat(value);
           if (e.target.type === 'checkbox') value = e.target.checked;
           step.params[e.target.dataset.param] = value;
+          this.syncToUrl(true);
         });
       });
       
@@ -407,12 +475,32 @@ class PipelineApp {
     });
   }
 
-  renderParams(step, toolDef) {
-    if (!toolDef || toolDef.params.length === 0) {
-      return '<p class="placeholder-text">No parameters</p>';
+  renderParams(step, toolDef, stepIndex) {
+    let html = '';
+    
+    // For first step, show file selector if there are multiple files
+    if (stepIndex === 0 && this.inputType === 'upload' && this.inputFiles.size > 1) {
+      const currentFileId = step.input?.fileId || '';
+      const fileOptions = Array.from(this.inputFiles.entries()).map(([id, data]) => 
+        `<option value="${id}" ${currentFileId === id ? 'selected' : ''}>${data.name} (${id})</option>`
+      ).join('');
+      
+      html += `
+        <div class="param-group">
+          <label>Input File</label>
+          <select data-input-file>
+            <option value="">First file (default)</option>
+            ${fileOptions}
+          </select>
+        </div>
+      `;
     }
     
-    return toolDef.params.map(param => {
+    if (!toolDef || toolDef.params.length === 0) {
+      return html + (html ? '' : '<p class="placeholder-text">No parameters</p>');
+    }
+    
+    html += toolDef.params.map(param => {
       const value = step.params[param.name] ?? param.default ?? '';
       let input;
       
@@ -442,17 +530,32 @@ class PipelineApp {
         </div>
       `;
     }).join('');
+    
+    return html;
   }
 
-  getInputDataType() {
+  getInputDataType(fileId = null) {
     if (this.inputType === 'text') return 'text';
-    if (this.inputFile) {
-      const mime = this.inputFile.type;
+    
+    // Get the specific file or the first one
+    let file = null;
+    if (fileId && this.inputFiles.has(fileId)) {
+      file = this.inputFiles.get(fileId).file;
+    } else if (this.inputFiles.size > 0) {
+      file = this.inputFiles.values().next().value.file;
+    }
+    
+    if (file) {
+      const mime = file.type;
       if (mime.startsWith('video/')) return 'video';
       if (mime.startsWith('image/')) return 'image';
       if (mime.startsWith('audio/')) return 'audio';
     }
     return 'binary';
+  }
+
+  getFileIds() {
+    return Array.from(this.inputFiles.keys());
   }
 
   async executePipeline() {
@@ -475,6 +578,10 @@ class PipelineApp {
           this.pipeline.steps[0].input.url = this.inputUrl;
         } else if (this.inputType === 'text') {
           this.pipeline.steps[0].input.value = this.inputText;
+        } else if (this.inputType === 'upload' && this.inputFiles.size > 0) {
+          // Default to first file if not specified
+          const firstFileId = this.inputFiles.keys().next().value;
+          this.pipeline.steps[0].input.fileId = this.pipeline.steps[0].input.fileId || firstFileId;
         }
       }
       
@@ -483,8 +590,11 @@ class PipelineApp {
         returnIntermediates: document.getElementById('showIntermediates').checked
       }));
       
-      if (this.inputType === 'upload' && this.inputFile) {
-        formData.append('file', this.inputFile);
+      // Append all files with their IDs as field names
+      if (this.inputType === 'upload') {
+        for (const [fileId, fileData] of this.inputFiles) {
+          formData.append(fileId, fileData.file);
+        }
       } else if (this.inputType === 'text') {
         formData.append('text', this.inputText);
       }
@@ -651,17 +761,29 @@ class PipelineApp {
         bytes[i] = binary.charCodeAt(i);
       }
       const blob = new Blob([bytes], { type: this.lastResult.mimeType });
-      const file = new File([blob], `input.${this.lastResult.mimeType?.split('/')[1] || 'bin'}`, {
+      const file = new File([blob], `output.${this.lastResult.mimeType?.split('/')[1] || 'bin'}`, {
         type: this.lastResult.mimeType
       });
       
       this.switchTab('upload');
-      this.handleFileSelect(file);
+      // Clear existing files and add the result as input
+      this.clearFiles();
+      this.handleFilesSelect([file]);
     }
     
     // Clear pipeline for new input
     this.pipeline.steps = [];
     this.renderPipeline();
+  }
+
+  clearFiles() {
+    for (const [fileId, fileData] of this.inputFiles) {
+      if (fileData.objectUrl) {
+        URL.revokeObjectURL(fileData.objectUrl);
+      }
+    }
+    this.inputFiles.clear();
+    this.renderFileList();
   }
 
   showShareModal() {
@@ -708,6 +830,51 @@ class PipelineApp {
       btn.textContent = 'Copied!';
       setTimeout(() => btn.textContent = 'Copy Link', 1500);
     });
+  }
+
+  // Sync current state to browser URL (debounced)
+  syncToUrl(immediate = false) {
+    // Clear any pending sync
+    if (this.syncDebounceTimer) {
+      clearTimeout(this.syncDebounceTimer);
+    }
+    
+    const doSync = () => {
+      // Build URL params
+      const params = new URLSearchParams();
+      
+      // Only encode pipeline if there are steps
+      if (this.pipeline.steps.length > 0) {
+        const pipelineJson = JSON.stringify(this.pipeline);
+        const compressed = pako.deflate(pipelineJson);
+        const encoded = btoa(String.fromCharCode.apply(null, compressed))
+          .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+        params.set('p', encoded);
+      }
+      
+      // Include input info
+      if (this.inputType === 'url' && this.inputUrl) {
+        params.set('i', 'url');
+        params.set('u', this.inputUrl);
+      } else if (this.inputType === 'text' && this.inputText) {
+        params.set('i', 'text');
+        params.set('t', this.inputText);
+      }
+      
+      // Update URL without reload
+      const newUrl = params.toString() 
+        ? `${window.location.pathname}?${params.toString()}`
+        : window.location.pathname;
+      
+      history.replaceState(null, '', newUrl);
+    };
+    
+    if (immediate) {
+      doSync();
+    } else {
+      // Debounce for text input
+      this.syncDebounceTimer = setTimeout(doSync, 300);
+    }
   }
 
   loadFromUrl() {

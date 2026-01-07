@@ -266,19 +266,10 @@ class PipelineApp {
       if (toolDef) {
         compatibleInputTypes = [toolDef.outputType];
       }
-    } else {
-      // No step before - new step must accept the input type
-      if (this.inputType === 'text') {
-        compatibleInputTypes = ['text'];
-      } else if (this.inputFiles.size > 0) {
-        // Collect all input types from uploaded files
-        const types = new Set();
-        for (const [fileId] of this.inputFiles) {
-          types.add(this.getInputDataType(fileId));
-        }
-        compatibleInputTypes = Array.from(types);
-      }
     }
+    // Note: When inserting at position 0 (no previous step), we don't constrain by input type
+    // because the user can change the pipeline input to match whatever tool they choose.
+    // We only constrain by what the next step requires.
     
     // Check what comes after the insertion point (only for insertions, not appends)
     if (insertIndex !== null && insertIndex < this.pipeline.steps.length) {

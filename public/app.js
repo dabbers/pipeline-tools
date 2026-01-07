@@ -199,26 +199,50 @@ class PipelineApp {
     const toolList = document.getElementById('toolList');
     const compatibleHint = document.getElementById('compatibleHint');
     
-    // Determine compatible types
-    let compatibleTypes = null;
-    if (this.pipeline.steps.length > 0 && insertIndex === null) {
-      const lastStep = this.pipeline.steps[this.pipeline.steps.length - 1];
-      const [cat, name] = lastStep.tool.split('/');
+    // Determine compatible input types (what the new step must accept)
+    let compatibleInputTypes = null;
+    // Determine required output type (what the new step must produce)
+    let requiredOutputType = null;
+    
+    // Check what comes before the insertion point
+    const prevStepIndex = insertIndex !== null ? insertIndex - 1 : this.pipeline.steps.length - 1;
+    
+    if (prevStepIndex >= 0) {
+      // There's a step before - new step must accept its output
+      const prevStep = this.pipeline.steps[prevStepIndex];
+      const [cat, name] = prevStep.tool.split('/');
       const toolDef = this.tools[cat]?.find(t => t.name === name);
       if (toolDef) {
-        compatibleTypes = [toolDef.outputType];
-        compatibleHint.textContent = `Compatible with: ${toolDef.outputType}`;
+        compatibleInputTypes = [toolDef.outputType];
       }
-    } else if (this.inputType === 'text') {
-      compatibleTypes = ['text'];
-      compatibleHint.textContent = 'Compatible with: text';
-    } else if (this.inputFile) {
-      const type = this.getInputDataType();
-      compatibleTypes = [type];
-      compatibleHint.textContent = `Compatible with: ${type}`;
     } else {
-      compatibleHint.textContent = '';
+      // No step before - new step must accept the input type
+      if (this.inputType === 'text') {
+        compatibleInputTypes = ['text'];
+      } else if (this.inputFile) {
+        compatibleInputTypes = [this.getInputDataType()];
+      }
     }
+    
+    // Check what comes after the insertion point (only for insertions, not appends)
+    if (insertIndex !== null && insertIndex < this.pipeline.steps.length) {
+      const nextStep = this.pipeline.steps[insertIndex];
+      const [cat, name] = nextStep.tool.split('/');
+      const toolDef = this.tools[cat]?.find(t => t.name === name);
+      if (toolDef) {
+        requiredOutputType = toolDef.inputTypes;
+      }
+    }
+    
+    // Build hint text
+    let hintParts = [];
+    if (compatibleInputTypes) {
+      hintParts.push(`Input: ${compatibleInputTypes.join(' | ')}`);
+    }
+    if (requiredOutputType) {
+      hintParts.push(`Output: ${requiredOutputType.join(' | ')}`);
+    }
+    compatibleHint.textContent = hintParts.length ? `Must accept: ${hintParts.join(' • ')}` : '';
     
     // Render tool list
     toolList.innerHTML = '';
@@ -230,7 +254,11 @@ class PipelineApp {
       categoryDiv.innerHTML = `<h4>${category}</h4>`;
       
       for (const tool of tools) {
-        const isCompatible = !compatibleTypes || tool.inputTypes.some(t => compatibleTypes.includes(t));
+        // Check input compatibility: tool must accept what the previous step outputs
+        const inputCompatible = !compatibleInputTypes || tool.inputTypes.some(t => compatibleInputTypes.includes(t));
+        // Check output compatibility: tool must output what the next step accepts
+        const outputCompatible = !requiredOutputType || requiredOutputType.includes(tool.outputType);
+        const isCompatible = inputCompatible && outputCompatible;
         const changesType = tool.outputType !== tool.inputTypes[0];
         
         const toolDiv = document.createElement('div');
@@ -302,6 +330,14 @@ class PipelineApp {
     }
     
     this.pipeline.steps.forEach((step, index) => {
+      // Add insert button before each step
+      const insertBtn = document.createElement('button');
+      insertBtn.className = 'insert-step-btn';
+      insertBtn.innerHTML = '+ Insert Step';
+      insertBtn.title = 'Insert a step here';
+      insertBtn.addEventListener('click', () => this.showToolModal(index));
+      container.appendChild(insertBtn);
+      
       const [category, name] = step.tool.split('/');
       const toolDef = this.tools[category]?.find(t => t.name === name);
       

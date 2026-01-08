@@ -209,6 +209,27 @@ export const TOOL_REGISTRY = {
         { name: 'fontSize', type: 'number', required: false, default: 12, min: 6, max: 72, description: 'Font size for text pages' },
         { name: 'fontFamily', type: 'select', required: false, default: 'Helvetica', options: ['Helvetica', 'Times-Roman', 'Courier'], description: 'Font family for text pages' }
       ]
+    },
+    {
+      name: 'rotate',
+      category: 'pdf',
+      description: 'Rotate pages in a PDF. Specify page range like "1,5-8,10" or leave blank to rotate all pages.',
+      inputTypes: ['pdf'],
+      outputType: 'pdf',
+      params: [
+        { name: 'degrees', type: 'select', required: true, options: ['90', '180', '270'], description: 'Rotation angle (clockwise)' },
+        { name: 'pages', type: 'string', required: false, description: 'Page range (e.g., "1,5-8,10"). Leave empty for all pages.' }
+      ]
+    },
+    {
+      name: 'remove-pages',
+      category: 'pdf',
+      description: 'Remove specified pages from a PDF. Pages are 1-indexed.',
+      inputTypes: ['pdf'],
+      outputType: 'pdf',
+      params: [
+        { name: 'pages', type: 'string', required: true, description: 'Pages to remove (e.g., "1, 5-7, 10")' }
+      ]
     }
   ],
   text: [

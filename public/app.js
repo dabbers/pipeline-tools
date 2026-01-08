@@ -356,9 +356,24 @@ class PipelineApp {
       input: { type: inputType }
     };
     
-    // For multi-input tools, default to ALL uploaded files
+    // For multi-input tools, default to ALL available inputs (files + previous step outputs)
     if (tool.multiInput) {
-      step.input.fileIds = Array.from(this.inputFiles.keys());
+      const fileIds = Array.from(this.inputFiles.keys());
+      
+      // Determine the index where this step will be inserted
+      const targetIndex = this.insertIndex !== null ? this.insertIndex : this.pipeline.steps.length;
+      
+      // Add previous step outputs that match the input type
+      for (let i = 0; i < targetIndex; i++) {
+        const prevStep = this.pipeline.steps[i];
+        const [prevCategory, prevName] = prevStep.tool.split('/');
+        const prevToolDef = this.tools[prevCategory]?.find(t => t.name === prevName);
+        if (prevToolDef && tool.inputTypes.includes(prevToolDef.outputType)) {
+          fileIds.push(`step:${prevStep.id}`);
+        }
+      }
+      
+      step.input.fileIds = fileIds;
     }
     
     // Set default params
@@ -500,30 +515,65 @@ class PipelineApp {
   renderParams(step, toolDef, stepIndex) {
     let html = '';
     
-    // For multi-input tools, show file selector for selecting multiple files
-    if (toolDef?.multiInput && this.inputType === 'upload' && this.inputFiles.size > 0) {
-      // For multi-input tools, default to ALL files selected if none specified
-      const allFileIds = Array.from(this.inputFiles.keys());
-      const selectedFiles = step.input?.fileIds?.length > 0 ? step.input.fileIds : allFileIds;
-      const fileCheckboxes = Array.from(this.inputFiles.entries()).map(([id, data]) => {
-        const checked = selectedFiles.includes(id) ? 'checked' : '';
-        return `
-          <label class="file-checkbox">
-            <input type="checkbox" data-multi-file="${id}" ${checked}>
-            <span class="file-checkbox-label">${data.name} (${id})</span>
-          </label>
-        `;
-      }).join('');
+    // For multi-input tools, show file selector for selecting multiple files AND previous step outputs
+    if (toolDef?.multiInput) {
+      // Collect all available inputs: uploaded files + previous step outputs
+      const availableInputs = [];
       
-      html += `
-        <div class="param-group multi-file-select">
-          <label>Select Files (order matters - first checked = first page)</label>
-          <div class="file-checkboxes">
-            ${fileCheckboxes}
+      // Add uploaded files
+      if (this.inputType === 'upload' && this.inputFiles.size > 0) {
+        for (const [id, data] of this.inputFiles.entries()) {
+          availableInputs.push({
+            id: id,
+            label: `${data.name} (${id})`,
+            type: 'file'
+          });
+        }
+      }
+      
+      // Add previous step outputs (only steps before current one)
+      for (let i = 0; i < stepIndex; i++) {
+        const prevStep = this.pipeline.steps[i];
+        const [prevCategory, prevName] = prevStep.tool.split('/');
+        const prevToolDef = this.tools[prevCategory]?.find(t => t.name === prevName);
+        // Only include if the output type matches input type (image for image tools)
+        if (prevToolDef && toolDef.inputTypes.includes(prevToolDef.outputType)) {
+          availableInputs.push({
+            id: `step:${prevStep.id}`,
+            label: `Step ${i + 1} output (${prevName})`,
+            type: 'step',
+            stepId: prevStep.id,
+            stepIndex: i
+          });
+        }
+      }
+      
+      if (availableInputs.length > 0) {
+        // For multi-input tools, default to ALL inputs selected if none specified
+        const allInputIds = availableInputs.map(inp => inp.id);
+        const selectedInputs = step.input?.fileIds?.length > 0 ? step.input.fileIds : allInputIds;
+        
+        const inputCheckboxes = availableInputs.map(inp => {
+          const checked = selectedInputs.includes(inp.id) ? 'checked' : '';
+          const icon = inp.type === 'step' ? '⚡' : '📄';
+          return `
+            <label class="file-checkbox">
+              <input type="checkbox" data-multi-file="${inp.id}" ${checked}>
+              <span class="file-checkbox-label">${icon} ${inp.label}</span>
+            </label>
+          `;
+        }).join('');
+        
+        html += `
+          <div class="param-group multi-file-select">
+            <label>Select Inputs (first checked = top layer)</label>
+            <div class="file-checkboxes">
+              ${inputCheckboxes}
+            </div>
+            <small class="file-order-hint">Check in desired order (first = top layer, last = bottom)</small>
           </div>
-          <small class="file-order-hint">Drag to reorder (coming soon) or check in desired order</small>
-        </div>
-      `;
+        `;
+      }
     }
     // For first step with single-input tools, show file selector if there are multiple files
     else if (stepIndex === 0 && this.inputType === 'upload' && this.inputFiles.size > 1) {

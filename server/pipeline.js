@@ -157,25 +157,46 @@ async function resolveInput(inputSpec, inputData, files, previousResults) {
       };
     
     case 'multi-upload':
-      // Collect all files from specified file IDs, or ALL uploaded files if none specified
+      // Collect all inputs from specified IDs, or ALL uploaded files if none specified
+      // IDs can be file IDs (e.g., 'file1') or step references (e.g., 'step:step-123')
       const allFileInputs = [];
       const imageFileInputs = [];
-      const fileIdsToUse = inputSpec.fileIds && inputSpec.fileIds.length > 0 
+      const inputIdsToUse = inputSpec.fileIds && inputSpec.fileIds.length > 0 
         ? inputSpec.fileIds 
         : Object.keys(files);
       
-      for (const fileId of fileIdsToUse) {
-        const file = files[fileId];
-        if (file) {
-          const fileType = detectType(file.mimetype);
-          const fileInput = {
-            type: fileType,
-            data: file.buffer,
-            mimeType: file.mimetype,
-            fileId: fileId
-          };
+      for (const inputId of inputIdsToUse) {
+        let fileInput = null;
+        
+        // Check if this is a step reference
+        if (inputId.startsWith('step:')) {
+          const stepId = inputId.substring(5); // Remove 'step:' prefix
+          const stepResult = previousResults[stepId];
+          if (stepResult) {
+            fileInput = {
+              type: stepResult.type,
+              data: stepResult.data,
+              mimeType: stepResult.mimeType,
+              sourceStepId: stepId
+            };
+          }
+        } else {
+          // Regular file reference
+          const file = files[inputId];
+          if (file) {
+            const fileType = detectType(file.mimetype);
+            fileInput = {
+              type: fileType,
+              data: file.buffer,
+              mimeType: file.mimetype,
+              fileId: inputId
+            };
+          }
+        }
+        
+        if (fileInput) {
           allFileInputs.push(fileInput);
-          if (fileType === 'image') {
+          if (fileInput.type === 'image') {
             imageFileInputs.push(fileInput);
           }
         }

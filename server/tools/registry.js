@@ -217,7 +217,7 @@ export const TOOL_REGISTRY = {
       inputTypes: ['pdf'],
       outputType: 'pdf',
       params: [
-        { name: 'degrees', type: 'select', required: true, options: ['90', '180', '270'], description: 'Rotation angle (clockwise)' },
+        { name: 'degrees', type: 'select', required: true, default: '90', options: ['90', '180', '270'], description: 'Rotation angle (clockwise)' },
         { name: 'pages', type: 'string', required: false, description: 'Page range (e.g., "1,5-8,10"). Leave empty for all pages.' }
       ]
     },

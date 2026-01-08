@@ -96,6 +96,9 @@ class PipelineApp {
       document.getElementById('helpModal').classList.remove('hidden');
     });
 
+    // New Pipeline (clear all)
+    document.getElementById('newPipelineBtn').addEventListener('click', () => this.clearAll());
+
     // Modal close buttons
     document.querySelectorAll('.modal-close').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -343,12 +346,20 @@ class PipelineApp {
   }
 
   addStep(category, tool) {
+    // Determine input type - use multi-upload for multiInput tools
+    const inputType = tool.multiInput ? 'multi-upload' : 'previous';
+    
     const step = {
       id: `step-${Date.now()}`,
       tool: `${category}/${tool.name}`,
       params: {},
-      input: { type: 'previous' }
+      input: { type: inputType }
     };
+    
+    // For multi-input tools, default to ALL uploaded files
+    if (tool.multiInput) {
+      step.input.fileIds = Array.from(this.inputFiles.keys());
+    }
     
     // Set default params
     for (const param of tool.params) {
@@ -491,7 +502,9 @@ class PipelineApp {
     
     // For multi-input tools, show file selector for selecting multiple files
     if (toolDef?.multiInput && this.inputType === 'upload' && this.inputFiles.size > 0) {
-      const selectedFiles = step.input?.fileIds || [];
+      // For multi-input tools, default to ALL files selected if none specified
+      const allFileIds = Array.from(this.inputFiles.keys());
+      const selectedFiles = step.input?.fileIds?.length > 0 ? step.input.fileIds : allFileIds;
       const fileCheckboxes = Array.from(this.inputFiles.entries()).map(([id, data]) => {
         const checked = selectedFiles.includes(id) ? 'checked' : '';
         return `
@@ -832,6 +845,42 @@ class PipelineApp {
     }
     this.inputFiles.clear();
     this.renderFileList();
+  }
+
+  clearAll() {
+    // Clear pipeline steps
+    this.pipeline.steps = [];
+    this.renderPipeline();
+
+    // Clear all input files
+    this.clearFiles();
+
+    // Clear URL input
+    this.inputUrl = '';
+    document.getElementById('urlInput').value = '';
+    document.getElementById('urlPreview').classList.add('hidden');
+    document.getElementById('urlPreview').innerHTML = '';
+
+    // Clear text input
+    this.inputText = '';
+    document.getElementById('textInput').value = '';
+    document.getElementById('charCount').textContent = '0 chars';
+    document.getElementById('byteCount').textContent = '0 bytes';
+
+    // Reset to upload tab
+    this.switchTab('upload');
+
+    // Clear output
+    this.lastResult = null;
+    document.getElementById('outputArea').innerHTML = '<p class="placeholder-text">Execute the pipeline to see results</p>';
+    document.getElementById('outputActions').classList.add('hidden');
+
+    // Clear intermediates
+    document.getElementById('intermediatesPanel').classList.add('hidden');
+    document.getElementById('intermediatesContainer').innerHTML = '';
+
+    // Clear URL params
+    history.replaceState(null, '', window.location.pathname);
   }
 
   showShareModal() {

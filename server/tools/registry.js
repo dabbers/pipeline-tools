@@ -422,6 +422,17 @@ export const TOOL_REGISTRY = {
       params: [
         { name: 'algorithm', type: 'select', required: false, default: 'sha256', options: ['md5', 'sha1', 'sha256', 'sha512'], description: 'Hash algorithm' }
       ]
+    },
+    {
+      name: 'split',
+      category: 'text',
+      description: 'Split text by delimiter and return the part at specified index',
+      inputTypes: ['text'],
+      outputType: 'text',
+      params: [
+        { name: 'delimiter', type: 'string', required: false, default: ',', description: 'Delimiter to split by' },
+        { name: 'index', type: 'number', required: false, default: 0, min: 0, description: 'Index of the part to return (0-based)' }
+      ]
     }
   ]
 };

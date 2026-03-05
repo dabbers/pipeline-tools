@@ -161,6 +161,16 @@ export const textTools = {
     const hash = crypto.createHash(algorithm);
     hash.update(input.data);
     return { type: 'text', data: hash.digest('hex') };
+  },
+
+  'split': async (input, params) => {
+    const delimiter = params.delimiter ?? ',';
+    const index = params.index ?? 0;
+    const parts = input.data.split(delimiter);
+    if (index < 0 || index >= parts.length) {
+      throw new Error(`Index ${index} out of range (0-${parts.length - 1})`);
+    }
+    return { type: 'text', data: parts[index] };
   }
 };
 

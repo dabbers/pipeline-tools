@@ -3,13 +3,15 @@ import { textTools } from './tools/text-tools.js';
 import { imageTools, stackImages } from './tools/image-tools.js';
 import { videoTools } from './tools/video-tools.js';
 import { pdfTools } from './tools/pdf-tools.js';
+import { jsonTools } from './tools/json-tools.js';
 import { getToolDefinition } from './tools/registry.js';
 
 const toolExecutors = {
   text: textTools,
   image: imageTools,
   video: videoTools,
-  pdf: pdfTools
+  pdf: pdfTools,
+  json: jsonTools
 };
 
 export async function executePipeline(pipeline, inputData, files = {}) {

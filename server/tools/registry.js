@@ -208,6 +208,28 @@ export const TOOL_REGISTRY = {
       params: [
         { name: 'includeValues', type: 'boolean', required: false, default: true, description: 'Include values in output' }
       ]
+    },
+    {
+      name: 'json-pipeline',
+      category: 'json',
+      description: 'Run a sub-pipeline on a value at a path. Paste a pipeline URL or JSON definition.',
+      inputTypes: ['text'],
+      outputType: 'text',
+      params: [
+        { name: 'path', type: 'string', required: true, description: 'JSON path to the value to transform' },
+        { name: 'pipeline', type: 'string', required: true, description: 'Pipeline URL (from Share) or JSON steps array' }
+      ]
+    },
+    {
+      name: 'json-pipeline-map',
+      category: 'json',
+      description: 'Run a sub-pipeline on each item in an array at a path',
+      inputTypes: ['text'],
+      outputType: 'text',
+      params: [
+        { name: 'path', type: 'string', required: true, description: 'JSON path to the array' },
+        { name: 'pipeline', type: 'string', required: true, description: 'Pipeline URL (from Share) or JSON steps array' }
+      ]
     }
   ],
   video: [

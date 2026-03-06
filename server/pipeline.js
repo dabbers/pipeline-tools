@@ -3,7 +3,7 @@ import { textTools } from './tools/text-tools.js';
 import { imageTools, stackImages } from './tools/image-tools.js';
 import { videoTools } from './tools/video-tools.js';
 import { pdfTools } from './tools/pdf-tools.js';
-import { jsonTools } from './tools/json-tools.js';
+import { jsonTools, setExecutePipeline } from './tools/json-tools.js';
 import { getToolDefinition } from './tools/registry.js';
 
 const toolExecutors = {
@@ -13,6 +13,9 @@ const toolExecutors = {
   pdf: pdfTools,
   json: jsonTools
 };
+
+// Wire up the execute function for json-pipeline tools
+setExecutePipeline((p, i, f) => executePipeline(p, i, f));
 
 export async function executePipeline(pipeline, inputData, files = {}) {
   const results = {};

@@ -1,4 +1,12 @@
 // JSON manipulation tools
+import pako from 'pako';
+
+// Will be set by the pipeline module to avoid circular imports
+let executePipelineFn = null;
+
+export function setExecutePipeline(fn) {
+  executePipelineFn = fn;
+}
 
 /**
  * Get a value at a JSON path
@@ -635,4 +643,192 @@ function deepMerge(target, source) {
   }
   
   return result;
+}
+
+
+// Run a sub-pipeline on a value at a path
+jsonTools['json-pipeline'] = async (input, params) => {
+  if (!executePipelineFn) {
+    throw new Error('Pipeline execution not available');
+  }
+  
+  const obj = JSON.parse(input.data);
+  const path = params.path;
+  if (!path) throw new Error('Path is required');
+  
+  // Get the pipeline definition - either from URL or inline JSON
+  let subPipeline;
+  const pipelineSource = params.pipeline || '';
+  
+  if (pipelineSource.includes('?p=') || pipelineSource.startsWith('http')) {
+    // Parse from URL
+    subPipeline = parsePipelineFromUrl(pipelineSource);
+  } else if (pipelineSource.trim().startsWith('{') || pipelineSource.trim().startsWith('[')) {
+    // Inline JSON - could be full pipeline or just steps array
+    const parsed = JSON.parse(pipelineSource);
+    if (Array.isArray(parsed)) {
+      subPipeline = { version: '1.0', steps: parsed };
+    } else if (parsed.steps) {
+      subPipeline = parsed;
+    } else {
+      throw new Error('Invalid pipeline format - expected {steps: [...]} or [...]');
+    }
+  } else {
+    throw new Error('Pipeline must be a URL or JSON definition');
+  }
+  
+  if (!subPipeline.steps || subPipeline.steps.length === 0) {
+    throw new Error('Pipeline has no steps');
+  }
+  
+  // Extract value at path
+  const value = getPath(obj, path);
+  
+  // Prepare input for sub-pipeline - convert value to text input
+  const subInput = {
+    text: typeof value === 'string' ? value : JSON.stringify(value)
+  };
+  
+  // Modify first step to use text input
+  const modifiedPipeline = {
+    ...subPipeline,
+    steps: subPipeline.steps.map((step, i) => {
+      if (i === 0) {
+        return {
+          ...step,
+          input: { type: 'text', value: subInput.text }
+        };
+      }
+      return step;
+    })
+  };
+  
+  // Execute sub-pipeline
+  const result = await executePipelineFn(modifiedPipeline, subInput, {});
+  
+  // Get result value
+  let resultValue;
+  if (result.result.type === 'text') {
+    // Try to parse as JSON, otherwise use as string
+    try {
+      resultValue = JSON.parse(result.result.data);
+    } catch {
+      resultValue = result.result.data;
+    }
+  } else {
+    // For binary results, encode as base64
+    resultValue = result.result.data.toString('base64');
+  }
+  
+  // Set result back at path
+  const finalResult = setPath(obj, path, resultValue);
+  
+  return { type: 'text', data: JSON.stringify(finalResult, null, 2) };
+};
+
+// Run a sub-pipeline on each item in an array at a path
+jsonTools['json-pipeline-map'] = async (input, params) => {
+  if (!executePipelineFn) {
+    throw new Error('Pipeline execution not available');
+  }
+  
+  const obj = JSON.parse(input.data);
+  const path = params.path;
+  if (!path) throw new Error('Path is required');
+  
+  // Get the pipeline definition
+  let subPipeline;
+  const pipelineSource = params.pipeline || '';
+  
+  if (pipelineSource.includes('?p=') || pipelineSource.startsWith('http')) {
+    subPipeline = parsePipelineFromUrl(pipelineSource);
+  } else if (pipelineSource.trim().startsWith('{') || pipelineSource.trim().startsWith('[')) {
+    const parsed = JSON.parse(pipelineSource);
+    if (Array.isArray(parsed)) {
+      subPipeline = { version: '1.0', steps: parsed };
+    } else if (parsed.steps) {
+      subPipeline = parsed;
+    } else {
+      throw new Error('Invalid pipeline format');
+    }
+  } else {
+    throw new Error('Pipeline must be a URL or JSON definition');
+  }
+  
+  if (!subPipeline.steps || subPipeline.steps.length === 0) {
+    throw new Error('Pipeline has no steps');
+  }
+  
+  // Get array at path
+  const arr = getPath(obj, path);
+  if (!Array.isArray(arr)) {
+    throw new Error('Value at path must be an array');
+  }
+  
+  // Process each item
+  const results = [];
+  for (const item of arr) {
+    const itemText = typeof item === 'string' ? item : JSON.stringify(item);
+    
+    const modifiedPipeline = {
+      ...subPipeline,
+      steps: subPipeline.steps.map((step, i) => {
+        if (i === 0) {
+          return { ...step, input: { type: 'text', value: itemText } };
+        }
+        return step;
+      })
+    };
+    
+    const result = await executePipelineFn(modifiedPipeline, { text: itemText }, {});
+    
+    let resultValue;
+    if (result.result.type === 'text') {
+      try {
+        resultValue = JSON.parse(result.result.data);
+      } catch {
+        resultValue = result.result.data;
+      }
+    } else {
+      resultValue = result.result.data.toString('base64');
+    }
+    
+    results.push(resultValue);
+  }
+  
+  // Set results back at path
+  const finalResult = setPath(obj, path, results);
+  
+  return { type: 'text', data: JSON.stringify(finalResult, null, 2) };
+};
+
+/**
+ * Parse a pipeline from a piper URL
+ */
+function parsePipelineFromUrl(url) {
+  try {
+    // Extract the 'p' parameter
+    let encoded;
+    if (url.includes('?')) {
+      const urlObj = new URL(url);
+      encoded = urlObj.searchParams.get('p');
+    } else {
+      // Maybe just the encoded part was passed
+      encoded = url;
+    }
+    
+    if (!encoded) {
+      throw new Error('No pipeline data found in URL');
+    }
+    
+    // Decode: base64 -> pako inflate -> JSON
+    const padded = encoded.replace(/-/g, '+').replace(/_/g, '/');
+    const binary = Buffer.from(padded, 'base64');
+    const json = pako.inflate(binary, { to: 'string' });
+    const data = JSON.parse(json);
+    
+    return data.pipeline || data;
+  } catch (err) {
+    throw new Error(`Failed to parse pipeline URL: ${err.message}`);
+  }
 }

@@ -171,6 +171,30 @@ export const textTools = {
       throw new Error(`Index ${index} out of range (0-${parts.length - 1})`);
     }
     return { type: 'text', data: parts[index] };
+  },
+
+  'replace': async (input, params) => {
+    const find = params.find;
+    if (!find) throw new Error('Find pattern is required');
+    const replace = params.replace ?? '';
+    const isRegex = params.regex ?? false;
+    const flags = params.flags ?? 'g';
+    
+    let result;
+    if (isRegex) {
+      try {
+        const regex = new RegExp(find, flags);
+        result = input.data.replace(regex, replace);
+      } catch (e) {
+        throw new Error(`Invalid regex pattern: ${e.message}`);
+      }
+    } else {
+      // For literal replacement, escape special regex chars and use global flag
+      const escaped = find.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const regex = new RegExp(escaped, flags);
+      result = input.data.replace(regex, replace);
+    }
+    return { type: 'text', data: result };
   }
 };
 

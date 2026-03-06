@@ -1,6 +1,215 @@
 // Tool Registry - defines all available tools
 
 export const TOOL_REGISTRY = {
+  json: [
+    {
+      name: 'json-get',
+      category: 'json',
+      description: 'Extract value at a specific JSON path',
+      inputTypes: ['text'],
+      outputType: 'text',
+      params: [
+        { name: 'path', type: 'string', required: true, default: '$', description: 'JSON path (e.g., "data.users[0].name" or "$[\'key\']" )' }
+      ]
+    },
+    {
+      name: 'json-set',
+      category: 'json',
+      description: 'Set a value at a specific JSON path',
+      inputTypes: ['text'],
+      outputType: 'text',
+      params: [
+        { name: 'path', type: 'string', required: true, description: 'JSON path to set' },
+        { name: 'value', type: 'string', required: true, description: 'Value to set' },
+        { name: 'valueType', type: 'select', required: false, default: 'string', options: ['string', 'number', 'boolean', 'null', 'json'], description: 'Type of the value' }
+      ]
+    },
+    {
+      name: 'json-delete',
+      category: 'json',
+      description: 'Delete a value at a specific JSON path',
+      inputTypes: ['text'],
+      outputType: 'text',
+      params: [
+        { name: 'path', type: 'string', required: true, description: 'JSON path to delete' }
+      ]
+    },
+    {
+      name: 'json-parse-at',
+      category: 'json',
+      description: 'Parse a JSON string value at a path into actual JSON',
+      inputTypes: ['text'],
+      outputType: 'text',
+      params: [
+        { name: 'path', type: 'string', required: true, description: 'Path to the string to parse (e.g., "a" for {"a": "[1,2,3]"})' }
+      ]
+    },
+    {
+      name: 'json-stringify-at',
+      category: 'json',
+      description: 'Convert a JSON value at a path into a JSON string',
+      inputTypes: ['text'],
+      outputType: 'text',
+      params: [
+        { name: 'path', type: 'string', required: true, description: 'Path to the value to stringify' }
+      ]
+    },
+    {
+      name: 'json-transform',
+      category: 'json',
+      description: 'Apply a transformation to a value at a path',
+      inputTypes: ['text'],
+      outputType: 'text',
+      params: [
+        { name: 'path', type: 'string', required: true, description: 'JSON path to transform' },
+        { name: 'operation', type: 'select', required: true, options: [
+          'toString', 'toNumber', 'toBoolean', 'toArray',
+          'parseJSON', 'stringifyJSON',
+          'keys', 'values', 'entries', 'length',
+          'flatten', 'unique', 'sort', 'reverse', 'first', 'last', 'sum',
+          'join', 'split', 'trim', 'uppercase', 'lowercase'
+        ], description: 'Transformation operation' },
+        { name: 'delimiter', type: 'string', required: false, description: 'Delimiter for join/split operations' },
+        { name: 'depth', type: 'number', required: false, description: 'Depth for flatten operation' }
+      ]
+    },
+    {
+      name: 'json-map',
+      category: 'json',
+      description: 'Map over array items, optionally extracting a nested path',
+      inputTypes: ['text'],
+      outputType: 'text',
+      params: [
+        { name: 'path', type: 'string', required: true, description: 'Path to the array' },
+        { name: 'extractPath', type: 'string', required: false, description: 'Path within each item to extract' }
+      ]
+    },
+    {
+      name: 'json-filter',
+      category: 'json',
+      description: 'Filter array items based on a condition',
+      inputTypes: ['text'],
+      outputType: 'text',
+      params: [
+        { name: 'path', type: 'string', required: true, description: 'Path to the array' },
+        { name: 'filterPath', type: 'string', required: false, description: 'Path within each item to check' },
+        { name: 'operator', type: 'select', required: true, options: [
+          'exists', 'notExists', 'equals', 'notEquals',
+          'contains', 'startsWith', 'endsWith',
+          'gt', 'gte', 'lt', 'lte', 'matches', 'isType'
+        ], description: 'Comparison operator' },
+        { name: 'compareValue', type: 'string', required: false, description: 'Value to compare against' }
+      ]
+    },
+    {
+      name: 'json-merge',
+      category: 'json',
+      description: 'Merge another JSON object into the input',
+      inputTypes: ['text'],
+      outputType: 'text',
+      params: [
+        { name: 'mergeWith', type: 'string', required: true, description: 'JSON to merge' },
+        { name: 'deep', type: 'boolean', required: false, default: true, description: 'Deep merge nested objects' }
+      ]
+    },
+    {
+      name: 'json-rename',
+      category: 'json',
+      description: 'Rename a key at a specific path',
+      inputTypes: ['text'],
+      outputType: 'text',
+      params: [
+        { name: 'oldPath', type: 'string', required: true, description: 'Current path of the key' },
+        { name: 'newKey', type: 'string', required: true, description: 'New key name' }
+      ]
+    },
+    {
+      name: 'json-pick',
+      category: 'json',
+      description: 'Keep only specified keys from object',
+      inputTypes: ['text'],
+      outputType: 'text',
+      params: [
+        { name: 'keys', type: 'string', required: true, description: 'Comma-separated keys to keep' }
+      ]
+    },
+    {
+      name: 'json-omit',
+      category: 'json',
+      description: 'Remove specified keys from object',
+      inputTypes: ['text'],
+      outputType: 'text',
+      params: [
+        { name: 'keys', type: 'string', required: true, description: 'Comma-separated keys to remove' }
+      ]
+    },
+    {
+      name: 'json-group-by',
+      category: 'json',
+      description: 'Group array items by a key value',
+      inputTypes: ['text'],
+      outputType: 'text',
+      params: [
+        { name: 'path', type: 'string', required: false, default: '$', description: 'Path to the array' },
+        { name: 'groupBy', type: 'string', required: true, description: 'Path within items to group by' }
+      ]
+    },
+    {
+      name: 'json-wrap',
+      category: 'json',
+      description: 'Wrap a value in an object or array',
+      inputTypes: ['text'],
+      outputType: 'text',
+      params: [
+        { name: 'path', type: 'string', required: false, default: '$', description: 'Path to wrap' },
+        { name: 'wrapType', type: 'select', required: true, options: ['object', 'array'], description: 'Type of wrapper' },
+        { name: 'key', type: 'string', required: false, default: 'value', description: 'Key name for object wrapper' }
+      ]
+    },
+    {
+      name: 'json-unwrap',
+      category: 'json',
+      description: 'Unwrap a value from object or array',
+      inputTypes: ['text'],
+      outputType: 'text',
+      params: [
+        { name: 'path', type: 'string', required: false, default: '$', description: 'Path to unwrap' },
+        { name: 'key', type: 'string', required: false, description: 'Key to extract from object' },
+        { name: 'index', type: 'number', required: false, description: 'Index to extract from array' }
+      ]
+    },
+    {
+      name: 'json-flatten-keys',
+      category: 'json',
+      description: 'Flatten nested object to dot-notation keys',
+      inputTypes: ['text'],
+      outputType: 'text',
+      params: [
+        { name: 'delimiter', type: 'string', required: false, default: '.', description: 'Key delimiter' },
+        { name: 'maxDepth', type: 'number', required: false, description: 'Maximum nesting depth' }
+      ]
+    },
+    {
+      name: 'json-unflatten-keys',
+      category: 'json',
+      description: 'Unflatten dot-notation keys to nested object',
+      inputTypes: ['text'],
+      outputType: 'text',
+      params: [
+        { name: 'delimiter', type: 'string', required: false, default: '.', description: 'Key delimiter' }
+      ]
+    },
+    {
+      name: 'json-paths',
+      category: 'json',
+      description: 'List all paths in a JSON structure',
+      inputTypes: ['text'],
+      outputType: 'text',
+      params: [
+        { name: 'includeValues', type: 'boolean', required: false, default: true, description: 'Include values in output' }
+      ]
+    }
+  ],
   video: [
     {
       name: 'truncate-start',
@@ -432,6 +641,19 @@ export const TOOL_REGISTRY = {
       params: [
         { name: 'delimiter', type: 'string', required: false, default: ',', description: 'Delimiter to split by' },
         { name: 'index', type: 'number', required: false, default: 0, min: 0, description: 'Index of the part to return (0-based)' }
+      ]
+    },
+    {
+      name: 'replace',
+      category: 'text',
+      description: 'Find and replace text, with optional regex support',
+      inputTypes: ['text'],
+      outputType: 'text',
+      params: [
+        { name: 'find', type: 'string', required: true, description: 'Text or pattern to find' },
+        { name: 'replace', type: 'string', required: false, default: '', description: 'Replacement text (supports $1, $2 for regex groups)' },
+        { name: 'regex', type: 'boolean', required: false, default: false, description: 'Treat find as regex pattern' },
+        { name: 'flags', type: 'string', required: false, default: 'g', description: 'Regex flags (g=global, i=case-insensitive, m=multiline)' }
       ]
     }
   ]

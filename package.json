@@ -10,6 +10,7 @@
     "build": "echo 'Static frontend, no build needed'"
   },
   "dependencies": {
+    "better-sqlite3": "^12.6.2",
     "cors": "^2.8.5",
     "express": "^4.18.2",
     "mathjs": "^12.2.1",

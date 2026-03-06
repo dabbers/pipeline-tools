@@ -6,6 +6,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { TOOL_REGISTRY, getToolDefinition, getAllTools } from './tools/registry.js';
 import { executePipeline, validatePipeline } from './pipeline.js';
+import { createShare, getShare, getShareStats } from './shares.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -245,6 +246,71 @@ app.post('/api/tools/:category/:name/execute', upload.single('file'), validateFi
   }
 });
 
+// Share API - Create a share
+app.post('/api/share', (req, res) => {
+  try {
+    const { pipeline, inputType, inputUrl, inputText, autoExecute } = req.body;
+    
+    if (!pipeline) {
+      return res.status(400).json({ error: 'Pipeline is required' });
+    }
+    
+    // Validate pipeline structure
+    const validation = validatePipeline(pipeline);
+    if (!validation.valid) {
+      return res.status(400).json({
+        error: 'Invalid pipeline',
+        details: validation.errors
+      });
+    }
+    
+    const result = createShare(pipeline, {
+      inputType,
+      inputUrl,
+      inputText,
+      autoExecute
+    });
+    
+    res.json({
+      success: true,
+      id: result.id,
+      url: `/s/${result.id}`
+    });
+  } catch (err) {
+    console.error('Share creation error:', err);
+    res.status(500).json({ error: 'Failed to create share' });
+  }
+});
+
+// Share API - Get a share
+app.get('/api/share/:id', (req, res) => {
+  try {
+    const share = getShare(req.params.id);
+    
+    if (!share) {
+      return res.status(404).json({ error: 'Share not found' });
+    }
+    
+    res.json({
+      success: true,
+      share
+    });
+  } catch (err) {
+    console.error('Share retrieval error:', err);
+    res.status(500).json({ error: 'Failed to retrieve share' });
+  }
+});
+
+// Share stats (for monitoring)
+app.get('/api/share-stats', (req, res) => {
+  try {
+    const stats = getShareStats();
+    res.json({ success: true, stats });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to get stats' });
+  }
+});
+
 // Health check
 app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
@@ -268,6 +334,16 @@ function formatResult(result) {
   
   return formatted;
 }
+
+// Serve the app for share URLs (short links)
+app.get('/s/:id', (req, res) => {
+  res.sendFile(path.join(__dirname, '..', 'public', 'index.html'));
+});
+
+// Also serve the app for /pipeline routes (backward compatibility with query param shares)
+app.get('/pipeline', (req, res) => {
+  res.sendFile(path.join(__dirname, '..', 'public', 'index.html'));
+});
 
 // Start server
 app.listen(PORT, '0.0.0.0', () => {

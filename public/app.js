@@ -935,48 +935,92 @@ class PipelineApp {
 
   showShareModal() {
     const modal = document.getElementById('shareModal');
-    this.updateShareUrl();
     modal.classList.remove('hidden');
     
-    document.getElementById('includeInput').addEventListener('change', () => this.updateShareUrl());
-    document.getElementById('autoExecute').addEventListener('change', () => this.updateShareUrl());
+    // Reset state
+    document.getElementById('shareUrl').value = '';
+    document.getElementById('copyShareLink').textContent = 'Create Share Link';
+    document.getElementById('copyShareLink').disabled = false;
+    this.shareCreated = false;
+    
+    // Remove old listeners and add new ones
+    const includeInput = document.getElementById('includeInput');
+    const autoExecute = document.getElementById('autoExecute');
+    
+    includeInput.onchange = () => { this.shareCreated = false; document.getElementById('copyShareLink').textContent = 'Create Share Link'; };
+    autoExecute.onchange = () => { this.shareCreated = false; document.getElementById('copyShareLink').textContent = 'Create Share Link'; };
   }
 
-  updateShareUrl() {
+  async createShareLink() {
     const includeInput = document.getElementById('includeInput').checked;
     const autoExecute = document.getElementById('autoExecute').checked;
     
-    // Encode pipeline
-    const pipelineJson = JSON.stringify(this.pipeline);
-    const compressed = pako.deflate(pipelineJson);
-    const encoded = btoa(String.fromCharCode.apply(null, compressed))
-      .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-    
-    let url = `${window.location.origin}/pipeline?p=${encoded}`;
+    const payload = {
+      pipeline: this.pipeline,
+      autoExecute
+    };
     
     if (includeInput) {
-      url += `&i=${this.inputType}`;
+      payload.inputType = this.inputType;
       if (this.inputType === 'url' && this.inputUrl) {
-        url += `&u=${encodeURIComponent(this.inputUrl)}`;
+        payload.inputUrl = this.inputUrl;
       } else if (this.inputType === 'text' && this.inputText) {
-        url += `&t=${encodeURIComponent(this.inputText)}`;
+        payload.inputText = this.inputText;
       }
     }
     
-    if (autoExecute) {
-      url += '&run=1';
+    try {
+      const response = await fetch('/api/share', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      
+      const data = await response.json();
+      
+      if (data.success) {
+        const url = `${window.location.origin}${data.url}`;
+        document.getElementById('shareUrl').value = url;
+        this.shareCreated = true;
+        return url;
+      } else {
+        throw new Error(data.error || 'Failed to create share');
+      }
+    } catch (err) {
+      console.error('Failed to create share:', err);
+      alert('Failed to create share link: ' + err.message);
+      return null;
     }
-    
-    document.getElementById('shareUrl').value = url;
   }
 
-  copyShareLink() {
+  async copyShareLink() {
+    const btn = document.getElementById('copyShareLink');
+    
+    if (!this.shareCreated) {
+      // Create the share first
+      btn.textContent = 'Creating...';
+      btn.disabled = true;
+      
+      const url = await this.createShareLink();
+      
+      btn.disabled = false;
+      
+      if (!url) {
+        btn.textContent = 'Create Share Link';
+        return;
+      }
+    }
+    
     const url = document.getElementById('shareUrl').value;
-    navigator.clipboard.writeText(url).then(() => {
-      const btn = document.getElementById('copyShareLink');
+    try {
+      await navigator.clipboard.writeText(url);
       btn.textContent = 'Copied!';
       setTimeout(() => btn.textContent = 'Copy Link', 1500);
-    });
+    } catch (err) {
+      // Fallback: select the text for manual copy
+      document.getElementById('shareUrl').select();
+      btn.textContent = 'Copy Link';
+    }
   }
 
   // Sync current state to browser URL (debounced)
@@ -1024,7 +1068,48 @@ class PipelineApp {
     }
   }
 
-  loadFromUrl() {
+  async loadFromUrl() {
+    // Check for short share URL: /s/:id
+    const shareMatch = window.location.pathname.match(/^\/s\/([a-zA-Z0-9]+)$/);
+    
+    if (shareMatch) {
+      const shareId = shareMatch[1];
+      try {
+        const response = await fetch(`/api/share/${shareId}`);
+        const data = await response.json();
+        
+        if (data.success && data.share) {
+          const share = data.share;
+          this.pipeline = share.pipeline;
+          this.renderPipeline();
+          
+          // Load input
+          if (share.inputType === 'url' && share.inputUrl) {
+            this.switchTab('url');
+            document.getElementById('urlInput').value = share.inputUrl;
+            this.inputUrl = share.inputUrl;
+          } else if (share.inputType === 'text' && share.inputText) {
+            this.switchTab('text');
+            document.getElementById('textInput').value = share.inputText;
+            this.inputText = share.inputText;
+            this.handleTextInput();
+          }
+          
+          // Auto-execute
+          if (share.autoExecute) {
+            setTimeout(() => this.executePipeline(), 500);
+          }
+        } else {
+          console.error('Share not found');
+          alert('This shared pipeline was not found or has expired.');
+        }
+      } catch (err) {
+        console.error('Failed to load share:', err);
+      }
+      return;
+    }
+    
+    // Legacy: Check for query param encoded pipeline
     const params = new URLSearchParams(window.location.search);
     const encoded = params.get('p');
     

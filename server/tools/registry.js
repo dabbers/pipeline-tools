@@ -677,6 +677,74 @@ export const TOOL_REGISTRY = {
         { name: 'regex', type: 'boolean', required: false, default: false, description: 'Treat find as regex pattern' },
         { name: 'flags', type: 'string', required: false, default: 'g', description: 'Regex flags (g=global, i=case-insensitive, m=multiline)' }
       ]
+    },
+    {
+      name: 'datetime-parse',
+      category: 'text',
+      description: 'Parse a date/time string in various formats',
+      inputTypes: ['text'],
+      outputType: 'text',
+      params: [
+        { name: 'outputFormat', type: 'select', required: false, default: 'iso', options: ['iso', 'iso-date', 'iso-time', 'rfc2822', 'us', 'us-time', 'eu', 'eu-time', 'human', 'human-time', 'unix', 'unix-ms'], description: 'Output format' },
+        { name: 'timezone', type: 'string', required: false, default: 'UTC', description: 'Timezone (UTC, local, or IANA timezone like America/New_York)' }
+      ]
+    },
+    {
+      name: 'epoch-to-date',
+      category: 'text',
+      description: 'Convert Unix epoch timestamp to date string',
+      inputTypes: ['text'],
+      outputType: 'text',
+      params: [
+        { name: 'unit', type: 'select', required: false, default: 'auto', options: ['auto', 'seconds', 'milliseconds'], description: 'Epoch unit (auto-detects by default)' },
+        { name: 'outputFormat', type: 'select', required: false, default: 'iso', options: ['iso', 'iso-date', 'iso-time', 'rfc2822', 'us', 'us-time', 'eu', 'eu-time', 'human', 'human-time', 'unix', 'unix-ms'], description: 'Output format' },
+        { name: 'timezone', type: 'string', required: false, default: 'UTC', description: 'Timezone (UTC, local, or IANA timezone)' }
+      ]
+    },
+    {
+      name: 'date-to-epoch',
+      category: 'text',
+      description: 'Convert date string to Unix epoch timestamp',
+      inputTypes: ['text'],
+      outputType: 'text',
+      params: [
+        { name: 'unit', type: 'select', required: false, default: 'seconds', options: ['seconds', 'milliseconds'], description: 'Output unit' }
+      ]
+    },
+    {
+      name: 'datetime-format',
+      category: 'text',
+      description: 'Parse and reformat a date/time string',
+      inputTypes: ['text'],
+      outputType: 'text',
+      params: [
+        { name: 'outputFormat', type: 'select', required: false, default: 'iso', options: ['iso', 'iso-date', 'iso-time', 'rfc2822', 'us', 'us-time', 'eu', 'eu-time', 'human', 'human-time', 'unix', 'unix-ms'], description: 'Output format' },
+        { name: 'timezone', type: 'string', required: false, default: 'UTC', description: 'Timezone (UTC, local, or IANA timezone)' }
+      ]
+    },
+    {
+      name: 'datetime-diff',
+      category: 'text',
+      description: 'Calculate difference between two dates',
+      inputTypes: ['text'],
+      outputType: 'text',
+      params: [
+        { name: 'compareWith', type: 'string', required: true, description: 'Date to compare with' },
+        { name: 'unit', type: 'select', required: false, default: 'seconds', options: ['milliseconds', 'seconds', 'minutes', 'hours', 'days'], description: 'Result unit' }
+      ]
+    },
+    {
+      name: 'datetime-add',
+      category: 'text',
+      description: 'Add or subtract time from a date',
+      inputTypes: ['text'],
+      outputType: 'text',
+      params: [
+        { name: 'amount', type: 'number', required: true, description: 'Amount to add (negative to subtract)' },
+        { name: 'unit', type: 'select', required: false, default: 'days', options: ['milliseconds', 'seconds', 'minutes', 'hours', 'days', 'weeks'], description: 'Unit of time' },
+        { name: 'outputFormat', type: 'select', required: false, default: 'iso', options: ['iso', 'iso-date', 'iso-time', 'rfc2822', 'us', 'us-time', 'eu', 'eu-time', 'human', 'human-time', 'unix', 'unix-ms'], description: 'Output format' },
+        { name: 'timezone', type: 'string', required: false, default: 'UTC', description: 'Timezone (UTC, local, or IANA timezone)' }
+      ]
     }
   ]
 };

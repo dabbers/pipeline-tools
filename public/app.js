@@ -10,6 +10,7 @@ class PipelineApp {
     this.inputType = 'upload';
     this.inputFiles = new Map(); // Map of fileId -> {file, id, name}
     this.nextFileId = 1;
+    this.insertIndex = null;
     this.inputUrl = '';
     this.inputText = '';
     this.lastResult = null;
@@ -21,6 +22,7 @@ class PipelineApp {
   async init() {
     await this.loadTools();
     this.setupEventListeners();
+    installWorkbench(this);
     if (!window.localTools) this.loadFromUrl();
   }
 
@@ -158,6 +160,7 @@ class PipelineApp {
     
     this.inputType = 'upload';
     this.renderFileList();
+    this.renderPipeline();
   }
 
   renderFileList() {
@@ -203,6 +206,7 @@ class PipelineApp {
     }
     this.inputFiles.delete(fileId);
     this.renderFileList();
+    this.renderPipeline();
   }
 
   async fetchUrl() {
@@ -468,7 +472,7 @@ class PipelineApp {
       });
       
       // Param change listeners
-      stepDiv.querySelectorAll('input, select').forEach(input => {
+      stepDiv.querySelectorAll('input, select, textarea').forEach(input => {
         input.addEventListener('change', (e) => {
           // Handle input file selector (single file)
           if (e.target.dataset.inputFile !== undefined) {
@@ -614,7 +618,8 @@ class PipelineApp {
             ${param.max !== undefined ? `max="${param.max}"` : ''}>`;
           break;
         default:
-          input = `<input type="text" data-param="${param.name}" value="${this.escapeHtml(value).replaceAll('"', '&quot;')}">`;
+          input = param.multiline ? `<textarea class="text-input" data-param="${param.name}">${this.escapeHtml(value)}</textarea>` :
+            `<input type="${param.secret ? 'password' : 'text'}" autocomplete="off" data-param="${param.name}" value="${this.escapeHtml(value).replaceAll('"', '&quot;')}">`;
       }
       
       return `
@@ -691,6 +696,7 @@ class PipelineApp {
         }
       }
       
+      this.pipeline.batch = this.inputType==='upload' && document.getElementById('batchMode').checked;
       formData.append('pipeline', JSON.stringify(this.pipeline));
       formData.append('options', JSON.stringify({
         returnIntermediates: document.getElementById('showIntermediates').checked
@@ -823,9 +829,9 @@ class PipelineApp {
       }
       blob = new Blob([bytes], { type: this.lastResult.mimeType });
       
-      const ext = ({ 'audio/mpeg': 'mp3', 'video/quicktime': 'mov', 'video/x-matroska': 'mkv' })[this.lastResult.mimeType]
+      const ext = this.lastResult.extension || ({ 'audio/mp4':'m4a', 'video/x-m4v':'m4v', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document':'docx', 'audio/mpeg': 'mp3', 'video/quicktime': 'mov', 'video/x-matroska': 'mkv' })[this.lastResult.mimeType]
         || this.lastResult.mimeType?.split('/')[1] || 'bin';
-      filename = `output.${ext}`;
+      filename = `output.${ext === 'octet-stream' ? 'bin' : ext}`;
     }
     
     if (window.localTools) {
@@ -897,9 +903,11 @@ class PipelineApp {
     }
     this.inputFiles.clear();
     this.renderFileList();
+    this.renderPipeline();
   }
 
   clearAll() {
+    document.getElementById('batchMode').checked=false;
     // Clear pipeline steps
     this.pipeline.steps = [];
     this.renderPipeline();
@@ -935,7 +943,15 @@ class PipelineApp {
     history.replaceState(null, '', window.location.pathname);
   }
 
+  privatePipeline() {
+    return this.pipeline.steps.some(step => {
+      const [category, name] = step.tool.split('/');
+      return this.tools[category]?.find(t => t.name === name)?.params.some(p => p.secret);
+    });
+  }
+
   showShareModal() {
+    if (this.privatePipeline()) return alert('Pipelines containing passwords cannot be shared.');
     const modal = document.getElementById('shareModal');
     modal.classList.remove('hidden');
     
@@ -1033,6 +1049,10 @@ class PipelineApp {
       clearTimeout(this.syncDebounceTimer);
     }
     
+    if (this.privatePipeline()) {
+      history.replaceState(null, '', location.pathname);
+      return;
+    }
     const doSync = () => {
       // Build URL params
       const params = new URLSearchParams();

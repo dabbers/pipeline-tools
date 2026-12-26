@@ -11,6 +11,7 @@ export const schema = z.strictObject({
     tool: z.string().describe('category/name from list_tools'),
     params: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).optional()
   })).min(1).max(64),
+  batch: z.boolean().optional().describe('Apply a linear pipeline to each input separately, returning a ZIP. Supply output.'),
   text: z.string().optional(),
   files: z.array(z.string()).min(1).max(100).optional().describe('Relative input paths in the configured workspace'),
   output: z.string().optional().describe('New filename at workspace root. Required for binary results.')
@@ -35,19 +36,20 @@ async function read(root, name) {
 }
 
 export async function run(request, directory) {
-  const { steps, text, files, output } = schema.parse(request);
+  const { steps, text, files, output, batch } = schema.parse(request);
+  if (batch && (!output || !files)) throw Error('Batch needs input files and a new ZIP output filename');
   if (text !== undefined && files) throw Error('Choose text or files');
   if (output && (!/^[\w -][\w .-]*$/.test(output) || /[ .]$/.test(output) ||
     /^(con|prn|aux|nul|com\d|lpt\d) *(\.|$)/i.test(output))) throw Error('Invalid output filename');
   const root = await realpath(directory);
   const inputs = {};
   for (const name of files ?? []) inputs['file' + Object.keys(inputs).length] = await read(root, name);
-  const pipeline = { steps: steps.map(({ tool, params }, i) => {
+  const pipeline = { batch, steps: steps.map(({ tool, params }, i) => {
     const spec = tools.find(t => t.id === tool);
     if (!spec) throw Error('Unknown local tool: ' + tool);
     if (Object.keys(params ?? {}).some(key => !spec.params.some(p => p.name === key))) throw Error('Unknown parameter for ' + tool);
     if (spec.multiInput && (i || !files)) throw Error('Start with files for multi-input tools');
-    if (!i && !spec.multiInput && files?.length > 1) throw Error('Expected a single input');
+    if (!batch && !i && !spec.multiInput && files?.length > 1) throw Error('Expected a single input');
     const type = i ? 'previous' : spec.multiInput ? 'multi-upload' : files ? 'upload' : 'text';
     return { tool, params: parameters(spec, params), id: 'step' + i, input: { type } };
   }) };

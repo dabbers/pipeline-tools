@@ -15,6 +15,8 @@ app.whenReady().then(async () => {
   window.webContents.on('will-navigate', (event, url) => {
     if (new URL(url).origin !== origin) event.preventDefault();
   });
+  const { installed } = await import("../server/tools/media.js");
+  require("./system.cjs")(window, origin, installed("yt-dlp"));
   await window.loadURL(origin);
 }).catch(error => {
   require('electron').dialog.showErrorBox('Pipeline Tools', error.message);

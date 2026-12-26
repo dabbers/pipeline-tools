@@ -20,7 +20,9 @@ Use Node 24 LTS and npm. Run `npm ci` in the project directory first. The server
 
 Desktop builds are unsigned development packages. Keep their resources beside the executable. Cross-builds install the target's Sharp binaries. Use native macOS tooling for signing and notarization. For iOS choose a unique bundle ID and development team in Xcode, run on a device and verify the system share sheet before distribution. The generated Capacitor icon and splash assets are placeholders.
 
-Install FFmpeg and ffprobe on PATH for media operations. Tesseract adds image OCR, and Poppler's pdftotext and pdftoppm add PDF text and image extraction. Restart after installing. Codec and language support depend on the installed binaries. The Linux test environment exposed 117 tools with these programs installed, including 69 pre-existing definitions. The portable iOS build exposed 67. Counts include separate steps in a workflow and do not measure parity with the reference catalogs.
+Use the tool library to start a task or add another step. Search by action, tool ID or reference name with Ctrl/Command + K. To apply a pipeline independently to a folder of selected files, check **Run separately on each file**. The results arrive in one ZIP. Leave that box off for merges.
+
+The apps include PDFium, qpdf, English OCR, map data and a single-threaded FFmpeg WebAssembly fallback. Desktop and server prefer installed FFmpeg, ffprobe and Tesseract. The WASM media limit is 100 MiB of input per operation. Supported codecs and filters vary by build. Run `node scripts/fallback.js` to check the fallback independently. Before distributing packages, review third-party licenses, including GPL obligations for the FFmpeg core, and provide the required notices and corresponding source.
 
 The website accepts uploads, includes URL fetching and share links, binds to all interfaces and has no authentication. Use it only on a trusted network. Inputs and pipelines may be included in share links or browser history. Desktop uses a loopback port with URL input and share controls disabled. iOS runs without the Node server and exports through the share sheet.
 
@@ -30,6 +32,8 @@ Run from a dedicated working folder. Use an absolute path to the checkout's bin/
 
 ```sh
 pipeline-tools list
+node scripts/catalog.js
+pipeline-tools run '{"batch":true,"files":["a.png","b.png"],"steps":[{"tool":"image/remove-metadata"}],"output":"photos.zip"}'
 echo '{"text":"one two three","steps":[{"tool":"text/word-count"}]}' | pipeline-tools run
 pipeline-tools run '{"files":["a.pdf","b.pdf"],"steps":[{"tool":"pdf/merge"},{"tool":"pdf/page-numbers"}],"output":"combined.pdf"}'
 ```
@@ -49,7 +53,7 @@ Example MCP configuration for a client supporting stdio. Replace both absolute p
 
 Call `list_tools` with an optional query such as `audio`. Pass IDs and typed parameters to `run_pipeline` using the same JSON as the CLI. Each step consumes the previous result. Multi-file operations must come first. Use either text or an ordered array of relative file paths. For binary output supply an unused filename at the workspace root. Existing files are never overwritten. URL sources and nested pipelines are excluded from the local agent interface.
 
-Give agents a dedicated folder containing only files they may read and create. Returned text is visible to the client and may reach its model provider. The path checks are an application boundary, not an OS sandbox. Use trusted files and a restricted account. Avoid concurrently modifying directories during jobs. Large files, reverse video, complex expressions and archives can consume substantial memory or CPU.
+Give agents a dedicated folder containing only files they may read and create. Returned text is visible to the client and may reach its model provider. Path checks do not provide OS sandboxing. Use trusted files and a restricted account. Avoid concurrently modifying directories during jobs. Large files, reverse video, complex expressions and archives can consume substantial memory or CPU.
 
 ## Extending the catalog
 
@@ -58,8 +62,24 @@ Give agents a dedicated folder containing only files they may read and create. R
 - `server/pipeline.js` assembles the Node catalog. Add Node-only components in server/tools/extensions.js or media.js. The API, web editor, desktop, CLI and MCP discover these at startup.
 - `apps/mobile.js` registers portable components and iOS browser adapters. Use Uint8Array for portable binary results. The editor in public renders the schema and switches between HTTP and in-process execution.
 
-## Coverage and limitations
+## Local integrations
 
-The first expansion covers audio conversion, trimming, cleanup and normalization, video effects and frame export, QR codes, developer utilities, image cleanup, PDF workflows and file hashing, duplicate detection and batch renaming. PDF compression repacks objects without reducing image quality. Video merge currently creates silent output from matching frame sizes. Frame export caps results at 500. PDF cropping hides content and is unsuitable for redaction.
+Restart the host or MCP server after changing configuration. For macOS apps launched outside a shell, configure the environment of the launching process.
 
-Missing areas include site-specific video downloads, PDF password management, signing and permanent redaction, Office conversion, transcription and AI features, background removal, screen recording and OS utilities such as storage management and desktop settings. iOS has a smaller portable catalog with no external binaries or agent server. Desktop packages do not bundle optional media programs. Release signing, native device testing and store distribution are separate steps.
+| Feature | Requirements |
+| --- | --- |
+| Office conversions | LibreOffice on PATH as soffice and `PIPELINE_OFFICE=1`. Only enable for trusted documents. A separate temporary profile is used for each job. |
+| Download and print | In the desktop app, paste an HTTPS URL into Text, then choose an action under Utilities and confirm the domain. Use direct video links, or install yt-dlp for supported sites with a single MP4 stream. Use only material you may download. |
+| Face blur | Python environment with opencv-python-headless. Enable `faces`. Review every face before sharing. |
+| Background removal | OpenCV, numpy, onnxruntime and `PIPELINE_U2NET` pointing to local U²-Net ONNX weights. Enable `background`. |
+| Translation | argostranslate with the source and target language packs installed. Enable `translation`. |
+| Transcription | faster-whisper with `PIPELINE_WHISPER` pointing to a local CTranslate2 model directory. Enable `transcription`. |
+| Generative document answers and summaries | llama-cpp-python with a local chat model file at `PIPELINE_GGUF`. Enable `language`. The built-in sentence extraction and passage search work without a model. |
+
+Set `PIPELINE_PYTHON` to the absolute path of the Python executable in a dedicated environment. Set `PIPELINE_MODELS` to a comma-separated list of the features above, e.g. `faces,translation`. The isolated interpreter ignores user site packages. Install packages in the environment and supply model files locally. Check `pipeline-tools list` for detected components. Discovery checks module presence and configured model paths. It cannot ensure a model is compatible or a language pair installed.
+
+## Catalog coverage
+
+[Reference mappings](shared/reference.js) list the 102 Mac and 47 Windows entries from [MacToolbox](https://mactoolbox.app/) and its [Windows page](https://mactoolbox.app/windows). Run `node scripts/catalog.js` to see which mapped operations the local CLI and MCP server can call. The report identifies interactive functions and missing dependencies separately. A mapping does not establish feature equivalence. See [behavior and testing notes](COVERAGE.md) for partial support.
+
+The web editor disables URL sync and share creation for tools with secret parameters. A hosted server still receives inputs and credentials. Only use trusted hosts. Never put secrets in CLI arguments, share links or agent conversations. Use the offline app or CLI JSON over stdin.

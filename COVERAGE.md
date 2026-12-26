@@ -1,0 +1,24 @@
+# Platform and catalog notes
+
+The component registry drives the web editor, desktop editor, CLI and MCP. The iOS editor uses the same engine in a Capacitor web view with local workers and canvas adapters. Tools that access devices are exposed by buttons or the desktop Utilities menu. Capture permissions, external browsing, system settings, clipboard access and app management stay under direct user control.
+
+## Behavior compared with the reference tools
+
+| Area | Implemented behavior and current differences |
+| --- | --- |
+| Video and audio | FFmpeg handles conversion, trim, rotation, crop, speed, normalization, denoise, volume, reverse, merge, muting, replacement or mixing, subtitle burn-in, GIFs, and frame or audio export. Frame ZIPs currently cap output at 500 JPEG or PNG images. Keyframe copy requires compatible streams. Subtitle input accepts pasted SRT. Download is desktop-only. |
+| Images | Convert, resize, rotate, compress, remove metadata, frame, redact rectangles, outline regions, add text watermarks, animate and read QR. Canvas formats on iOS are narrower than Sharp. Screenshot annotations do not include a full freehand editor. Face detection and background removal use optional local models on Node. |
+| Documents | PDF merge accepts mixed PDF, PNG and JPEG. Split produces a one-page-per-file ZIP. Extract accepts comma-separated ranges. Form fill uses existing named fields. Signature is typed and visual. JPEG compression rasterizes pages and retains the smaller file. PDF-to-Word exports text with paragraphs, without layout reconstruction. Markdown supports basic headings and text. Office conversion requires LibreOffice. |
+| Redaction | Coordinates use points from the visible top-left. One rectangle per step. All output pages are rebuilt from rendered pixels. Inspect the exported page before sharing. Cropping and watermarking are not redaction. |
+| Capture | Screen capture, microphone and camera depend on platform permissions. Screen recording uses the system source picker where possible. Scanning imports photos into a PDF. Automatic perspective correction, scrolling capture, system-wide keyboard locking and native iOS screen recording are absent. |
+| Text and speech | Offline extractive summaries, question-based passage retrieval, OCR, speech playback, case changes and word counts. Native FFmpeg with Flite can generate WAV files. On-device model adapters are optional on Node. There is no Apple Intelligence integration. |
+| Files | Select files for checksum grouping, duplicate reports, size ranking, numbering, sorting by type and ZIP creation. Unzip extracts a named entry up to 100 MiB. No RAR, 7z or encrypted ZIP support. No automatic deletion of duplicates. |
+| Developer | Local map country search, coordinate conversion and distances use low-resolution offline boundaries. No address geocoding. JWT signature checking requires a supplied HMAC key and expected algorithm. Validation of claims and authorization remain the caller's responsibility. |
+| Desktop utilities | Battery reports, buffered disk benchmark, keep awake, presentation full screen, dead pixel test, timed input block inside the window, explicit clipboard snippets and settings shortcuts. The disk benchmark uses temporary storage. There is no passive clipboard monitoring, global input interception or per-device scroll driver. |
+| Mac-only | Native menu actions include networkQuality, selected Finder/Dock preferences, individual privacy resets, ejectable volumes, signature inspection and confirmed move of an application bundle to Trash. No cache cleanup, quarantine removal or extraction of saved credentials. Use the OS Passwords app and supplied credentials for guest Wi-Fi QR. Display, mouse and startup management open system settings. External display DDC controls and distinct trackpad/mouse scrolling are absent. |
+
+## Verification boundaries
+
+Run `npm test` with `PIPELINE_OFFICE=1` and LibreOffice for the optional conversion test. The catalog test checks the inventory and IDs. Functional tests cover representative workflows. The browser test exercises the website and bundled offline code in Chromium. It does not establish iOS WebKit compatibility. Test macOS menu actions, capture permissions, system dialogs, Windows playback, code signing and iOS export on their target systems before distribution. Native model integrations require separate tests with the intended model files.
+
+The Windows fixture check (`node scripts/windows-check.js`) needs FFmpeg and ffprobe. It uses the same local runner as MCP with generated image, video, audio, PDF and text inputs. It requires nonempty output from each mapped operation and probes audio and video results. This checks a representative use of each of the 46 noninteractive Windows tools on the current host. It does not test every option, the download menu, or platform compatibility.

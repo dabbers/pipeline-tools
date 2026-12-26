@@ -1,0 +1,273 @@
+// Browser capabilities are activated by gestures. No server or agent can
+// start capture, read the clipboard, or silently upload a recording.
+function installWorkbench(app) {
+  const controls = document.getElementById('deviceActions');
+  const status = document.getElementById('deviceStatus');
+  const add = (label,fn) => {
+    const button = document.createElement('button');
+    button.className='device-action';
+    button.textContent=label;
+    button.addEventListener('click',async()=>{
+      status.textContent='';
+      try { await fn(button); } catch(err) { status.textContent=err.message; }
+    });
+    controls.append(button);
+  };
+  const use = file => {
+    app.switchTab('upload');
+    app.handleFilesSelect([file]);
+    status.textContent=file.name+' added to input';
+    app.renderPipeline();
+  };
+  const stopTracks = stream => stream.getTracks().forEach(t=>t.stop());
+  let recording;
+  async function record(button,screen) {
+    if (recording) {
+      if (button===recording.button) recording.recorder.stop();
+      else throw Error('Stop the current recording first');
+      return;
+    }
+    const stream = screen ? await navigator.mediaDevices.getDisplayMedia({video:true,audio:true}) :
+      await navigator.mediaDevices.getUserMedia({audio:true});
+    const label=button.textContent;
+    try {
+      const recorder=new MediaRecorder(stream);
+      const chunks=[];
+      recorder.ondataavailable=e=>chunks.push(e.data);
+      recorder.onstop=()=>{
+        stopTracks(stream);
+        recording=null;
+        button.textContent=label;
+        const type=recorder.mimeType.split(';')[0] || (screen?'video/webm':'audio/webm');
+        const extension=type.endsWith('mp4') ? (screen?'mp4':'m4a') : 'webm';
+        if (chunks.length) use(new File(chunks, (screen?'screen.':'voice.')+extension,{type}));
+      };
+      stream.getTracks()[0].onended=()=>{if(recorder.state!=='inactive') recorder.stop();};
+      recorder.start(1000);
+      recording={button,recorder};
+      button.textContent='■ Stop recording';
+    } catch(err) {stopTracks(stream);throw err;}
+  }
+
+  if (navigator.mediaDevices?.getDisplayMedia) {
+    const screenshot=async(ocr)=>{
+      const stream=await navigator.mediaDevices.getDisplayMedia({video:true});
+      try {
+        const video=document.createElement('video');
+        video.srcObject=stream;
+        video.muted=true;
+        await video.play();
+        await new Promise(resolve=>video.requestVideoFrameCallback(resolve));
+        const canvas=document.createElement('canvas');
+        canvas.width=video.videoWidth;
+        canvas.height=video.videoHeight;
+        canvas.getContext('2d').drawImage(video,0,0);
+        const blob=await new Promise(resolve=>canvas.toBlob(resolve));
+        if (ocr) {
+          if (app.pipeline.steps.length || app.inputFiles.size) throw Error('Start a new pipeline before capturing text');
+          app.addStep('image',app.tools.image.find(t=>t.name==='ocr'));
+        }
+        use(new File([blob],'screenshot.png',{type:'image/png'}));
+      } finally { stopTracks(stream); }
+    };
+    add('Screenshot',()=>screenshot(false));
+    if (app.tools.image?.some(t=>t.name==='ocr')) add('Capture text',()=>screenshot(true));
+    if (window.MediaRecorder) add('Record screen',button=>record(button,true));
+  }
+  if (navigator.mediaDevices?.getUserMedia && window.MediaRecorder) add('Record audio',button=>record(button,false));
+  if (window.EyeDropper) add('Pick color',async()=>{
+    const {sRGBHex}=await new EyeDropper().open();
+    status.textContent=sRGBHex;
+  });
+  if (window.speechSynthesis) add('Speak text',()=>{
+    speechSynthesis.cancel();
+    if(app.inputText) speechSynthesis.speak(new SpeechSynthesisUtterance(app.inputText));
+    else throw Error('Enter text in the Text tab first');
+  });
+  const camera=document.createElement('input');
+  camera.type='file';
+  camera.accept='image/*';
+  camera.capture='environment';
+  camera.multiple=true;
+  camera.onchange=()=>{
+    if (!camera.files.length) return;
+    for (const file of camera.files) use(file);
+    if (!app.pipeline.steps.length) app.addStep('pdf',app.tools.pdf.find(t=>t.name==='create'));
+    camera.value='';
+  };
+  add('Scan to PDF',()=>camera.click());
+  add('Pick map coordinates',async()=>{
+    const response=await fetch('/countries.json');
+    if(!response.ok) throw Error('Map data unavailable');
+    const world=await response.json();
+    const countries=topojson.feature(world,world.objects.countries).features;
+    const dialog=document.createElement('dialog');
+    dialog.className='map-dialog';
+    dialog.innerHTML='<h2>Pick coordinates</h2><p>Click points in travel order or select a country to zoom.</p><select aria-label="Zoom to country"><option value="">World</option></select><canvas width="1600" height="800"></canvas><output></output><form method="dialog"><button class="btn btn-ghost">Cancel</button><button value="use" class="btn btn-primary">Use points</button></form>';
+    const canvas=dialog.querySelector('canvas');
+    const ctx=canvas.getContext('2d');
+    const select=dialog.querySelector('select');
+    countries.sort((a,b)=>a.properties.name.localeCompare(b.properties.name));
+    countries.forEach((country,i)=>select.add(new Option(country.properties.name,i)));
+    let x=-180,y=90,scale=1600/360;
+    const points=[];
+    const draw=()=>{
+      ctx.fillStyle='#152836';
+      ctx.fillRect(0,0,1600,800);
+      ctx.strokeStyle='#192a3c';
+      for (const [i,country] of countries.entries()) {
+        ctx.fillStyle=String(i)===select.value?'#8ed6c4':'#6084a2';
+        const polygons=country.geometry.type==='Polygon'?[country.geometry.coordinates]:country.geometry.coordinates;
+        for(const polygon of polygons){
+          ctx.beginPath();
+          for (const ring of polygon) {
+            for (const [j,[lon,lat]] of ring.entries()) ctx[j?'lineTo':'moveTo']((lon-x)*scale,(y-lat)*scale);
+            ctx.closePath();
+          }
+          ctx.fill('evenodd');
+          ctx.stroke();
+        }
+      }
+      ctx.fillStyle='#ffcc70';
+      for (const [lat,lon] of points) {
+        ctx.beginPath();ctx.arc((lon-x)*scale,(y-lat)*scale,8,0,2*Math.PI);ctx.fill();
+      }
+      dialog.querySelector('output').textContent=points.map(p=>p.join(', ')).join(' → ');
+    };
+    select.onchange=()=>{
+      const coords=select.value===''?[[-180,-90],[180,90]]:countries[select.value].geometry.coordinates.flat(countries[select.value].geometry.type==='Polygon'?1:2);
+      const xs=coords.map(p=>p[0]),ys=coords.map(p=>p[1]);
+      const [west,south,east,north]=[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)];
+      scale=Math.min(1600/(east-west),800/(north-south));
+      x=(west+east)/2-800/scale;y=(north+south)/2+400/scale;
+      draw();
+    };
+    canvas.onclick=e=>{
+      const rect=canvas.getBoundingClientRect();
+      const lat=y-(e.clientY-rect.top)*800/rect.height/scale;
+      const lon=x+(e.clientX-rect.left)*1600/rect.width/scale;
+      if(Math.abs(lat)<=90 && Math.abs(lon)<=180) points.push([lat.toFixed(5),lon.toFixed(5)]);
+      draw();
+    };
+    dialog.onclose=()=>{
+      if(dialog.returnValue==='use' && points.length) {
+        app.switchTab('text');
+        document.getElementById('textInput').value=points.map(p=>p.join(',')).join('\n');
+        app.handleTextInput();
+        if (!app.pipeline.steps.length) app.addStep('developer',app.tools.developer.find(t=>t.name==='coordinates'));
+      }
+      dialog.remove();
+    };
+    document.body.append(dialog);
+    dialog.showModal();
+    draw();
+  });
+  add('Dead pixel test',async()=>{
+    const pane=document.createElement('button');
+    pane.className='test-screen';
+    pane.setAttribute('aria-label','Click to cycle through five colors or press Escape to leave');
+    const colors=['black','white','red','lime','blue'];
+    pane.style.backgroundColor=colors.shift();
+    pane.onclick=()=>{ if(colors.length) pane.style.backgroundColor=colors.shift(); else pane.remove(); };
+    pane.onkeydown=e=>{if(e.key==='Escape') pane.remove();};
+    document.body.append(pane);
+    pane.focus();
+    await pane.requestFullscreen?.();
+  });
+  add('Clean keyboard',()=>{
+    const pane=document.createElement('div');
+    pane.className='test-screen';
+    pane.textContent='Keyboard input paused in this window for 20 seconds. Click to finish.';
+    const block=e=>{e.preventDefault();e.stopImmediatePropagation();};
+    const end=()=>{
+      clearTimeout(timer);
+      document.removeEventListener('keydown',block,true);
+      pane.remove();
+    };
+    document.addEventListener('keydown',block,true);
+    const timer=setTimeout(end,20000);
+    pane.onclick=end;
+    document.body.append(pane);
+  });
+
+  // Opt-in clipboard history. Only entries explicitly pasted into this
+  // field live in memory. No background clipboard monitoring or persistence.
+  const history = document.createElement('select');
+  history.hidden=true;
+  history.setAttribute('aria-label','Saved snippets');
+  history.onchange=()=>{
+    if (!history.value) return;
+    app.switchTab('text');
+    document.getElementById('textInput').value=history.value;
+    app.handleTextInput();
+  };
+  history.add(new Option('Clipboard history',''));
+  controls.append(history);
+  if(navigator.clipboard?.readText) add('Save clipboard text',async()=>{
+    const value=await navigator.clipboard.readText();
+    if (!value) throw Error('Clipboard is empty');
+    history.add(new Option(value.slice(0,32),value));
+    if (history.length>21) history.remove(1);
+    history.hidden=false;
+    status.textContent='Saved in this window until reload';
+  });
+
+  const search=document.getElementById('catalogSearch');
+  const tabs=document.getElementById('catalogTabs');
+  const grid=document.getElementById('catalogTools');
+  const names = {
+    'video/extract-video':'Mute video','video/replace-audio':'Replace audio','video/gif':'Video to GIF',
+    'video/frames':'Extract frames','audio/cleanup':'Clean up audio','image/gif':'Images to GIF',
+    'image/ocr':'Extract text from image','pdf/create':'Images to PDF','developer/qr':'QR code',
+    'pdf/word':'PDF to Word','pdf/images':'PDF to images','pdf/fill':'Fill and flatten forms'
+  };
+  const categories=Object.keys(app.tools).filter(k=>app.tools[k].length);
+  let filter='all';
+  const items=Object.values(app.tools).flat();
+  function draw() {
+    grid.replaceChildren();
+    const query=search.value.toLowerCase().trim();
+    const matched=items.filter(t=>{
+      const id=t.category+'/'+t.name;
+      return (filter==='all'||filter===t.category) &&
+        (id+' '+(names[id]||'')+' '+t.description+' '+t.references.join(' ')).toLowerCase().replaceAll('-',' ').includes(query.replaceAll('-',' '));
+    });
+    for(const t of matched) {
+      const id=t.category+'/'+t.name;
+      const button=document.createElement('button');
+      button.className='catalog-card';
+      button.dataset.id=id;
+      const caption=document.createElement('small');
+      caption.textContent=t.category+'  /  '+t.outputType;
+      const title=document.createElement('strong');
+      title.textContent=names[id] || t.name.replaceAll('-',' ');
+      const detail=document.createElement('span');
+      detail.textContent=t.description;
+      button.append(caption,title,detail);
+      button.onclick=()=>{
+        if(!app.pipeline.steps.length) app.switchTab(t.inputTypes[0]==='text' && !t.multiInput ? 'text':'upload');
+        app.insertIndex=null;
+        app.addStep(t.category,t);
+        document.querySelector('.pipeline-container').scrollIntoView({behavior:'smooth'});
+      };
+      grid.append(button);
+    }
+    if(!matched.length) grid.textContent='No tools match this search.';
+    for(const tab of tabs.children) tab.setAttribute('aria-pressed',String(filter===tab.textContent));
+  }
+  for (const category of ['all',...categories]) {
+    const tab=document.createElement('button');
+    tab.textContent=category;
+    tab.onclick=()=>{filter=category;draw();};
+    tabs.append(tab);
+  }
+  search.oninput=draw;
+  document.addEventListener('keydown',e=>{
+    if ((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k') {
+      e.preventDefault();
+      search.focus();
+      search.select();
+    }
+  });
+  draw();
+}

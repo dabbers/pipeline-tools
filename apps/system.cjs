@@ -1,0 +1,171 @@
+// OS actions live in the native menu. The renderer, HTTP API and MCP server
+// have no bridge for running commands, reading the clipboard or changing settings.
+const { app, Menu, dialog, BrowserWindow, screen, powerSaveBlocker, shell, desktopCapturer } = require('electron');
+const { execFile } = require('node:child_process');
+const { promisify } = require('node:util');
+const { join } = require('node:path');
+const { tmpdir } = require('node:os');
+const { mkdtemp, readFile, writeFile, rm, open, copyFile, constants } = require('node:fs/promises');
+const { randomBytes } = require('node:crypto');
+const exec = promisify(execFile);
+const mac = process.platform === 'darwin';
+const windows = process.platform === 'win32';
+
+async function temporary(fn) {
+  const dir = await mkdtemp(join(tmpdir(),'pipeline-'));
+  try { return await fn(dir); }
+  finally { await rm(dir,{recursive:true,force:true}); }
+}
+
+async function benchmark(dir) {
+  const path = join(dir,'sample');
+  const file = await open(path,'wx');
+  const block = randomBytes(1024 * 1024);
+  const start = performance.now();
+  try {
+    for (let i=0;i<64;i++) await file.writeFile(block);
+    await file.sync();
+  } finally { await file.close(); }
+  const mid = performance.now();
+  await readFile(path);
+  const end = performance.now();
+  return '64 MiB write ' + Math.round(64000/(mid-start)) + ' MiB/s\nBuffered read ' +
+    Math.round(64000/(end-mid)) + ' MiB/s\nReads may come from the OS cache.';
+}
+
+async function battery() {
+  if (mac) return (await exec('/usr/sbin/system_profiler',['SPPowerDataType'])).stdout;
+  if (windows) return (await exec('powershell.exe',['-NoProfile','-NonInteractive','-Command',
+    'Get-CimInstance Win32_Battery | Format-List Name,BatteryStatus,EstimatedChargeRemaining,EstimatedRunTime,DesignCapacity,FullChargeCapacity'])).stdout;
+  const devices = (await exec('upower',['-e'])).stdout.split('\n').filter(s=>s.includes('battery'));
+  return (await Promise.all(devices.map(async d=>(await exec('upower',['-i',d])).stdout))).join('\n');
+}
+
+function panels() {
+  if (mac) return {
+    'Storage management':'com.apple.settings.Storage',
+    'Wi-Fi settings':'com.apple.wifi-settings-extension',
+    'Login and background items':'com.apple.LoginItems-Settings.extension',
+    'App permissions':'com.apple.preference.security?Privacy',
+    'Display controls':'com.apple.Displays-Settings.extension',
+    'Mouse settings':'com.apple.Mouse-Settings.extension',
+    'Desktop and Dock':'com.apple.Desktop-Settings.extension'
+  };
+  if (windows) return {
+    'Storage management':'storagesense','Wi-Fi settings':'network-wifi','Startup apps':'startupapps',
+    'App permissions':'privacy','Display controls':'display','Mouse settings':'mousetouchpad',
+    'Uninstall apps':'appsfeatures','Clipboard history':'clipboard'
+  };
+  return {};
+}
+
+module.exports = function install(win,origin,downloader) {
+  const info = (title,message) => dialog.showMessageBox(win,{title,message:message || 'No data available'});
+  const action = (label,fn) => ({label,click:async () => {
+    try { await fn(); } catch(error) { await info(label,error.message); }
+  }});
+  const confirm = async message => (await dialog.showMessageBox(win,{message,buttons:['Cancel','Continue'],cancelId:0,defaultId:0})).response===1;
+  const checked = (label,fn) => ({label,type:'checkbox',click:item=>fn(item.checked)});
+  const keepAwake = () => {
+    let id;
+    return enabled => {
+      if (enabled) id=powerSaveBlocker.start('prevent-display-sleep');
+      else if (id!==undefined) powerSaveBlocker.stop(id);
+    };
+  };
+  const presentation = keepAwake();
+  const session = win.webContents.session;
+  // Electron's default permission behavior is permissive. Request explicitly.
+  session.setPermissionRequestHandler(async (contents,permission,callback,details)=>{
+    if (contents!==win.webContents || new URL(details.requestingUrl).origin!==origin || permission!=='media') return callback(false);
+    callback(await confirm('Allow microphone or camera access for this recording?'));
+  });
+  session.setDisplayMediaRequestHandler(async (request,callback)=>{
+    try {
+      if (request.frame!==win.webContents.mainFrame || !request.userGesture) return callback({});
+      const sources=await desktopCapturer.getSources({types:['screen','window']});
+      const choices=sources.slice(0,12);
+      const {response}=await dialog.showMessageBox(win,{message:'Choose what to capture',buttons:['Cancel',...choices.map(s=>s.name)],cancelId:0});
+      callback(response ? {video:choices[response-1]} : {});
+    } catch { callback({}); }
+  },{useSystemPicker:true});
+
+  async function urlFromEditor() {
+    const value=await win.webContents.executeJavaScript('document.getElementById("textInput").value.trim()');
+    const url=new URL(value);
+    if (url.protocol!=='https:' || url.username || url.password) throw Error('Paste a public HTTPS URL into the Text input first.');
+    if (!await confirm('Connect to '+url.hostname+' using the address in Text input?')) return null;
+    return url;
+  }
+
+  const actions = [
+    checked('Keep awake',keepAwake()),
+    checked('Presentation mode',enabled=>{presentation(enabled);win.setFullScreen(enabled);}),
+    action('Battery health',async()=>info('Battery health',await battery())),
+    action('Disk speed test',async()=>info('Disk speed',await temporary(benchmark))),
+    action('Pick cursor coordinates in 3 seconds',async()=>{
+      await new Promise(resolve=>setTimeout(resolve,3000));
+      const {x,y}=screen.getCursorScreenPoint();
+      await info('Screen coordinates','X '+x+'   Y '+y);
+    }),
+    action('Print web page from Text input to PDF',async()=>{
+      const url=await urlFromEditor();
+      if (!url) return;
+      const page=new BrowserWindow({show:false,webPreferences:{
+        partition:'print-'+randomBytes(8).toString('hex'),sandbox:true,contextIsolation:true,
+        nodeIntegration:false,javascript:false,webSecurity:true
+      }});
+      try {
+        page.webContents.session.setPermissionRequestHandler((_,__,cb)=>cb(false));
+        page.webContents.session.on('will-download',event=>event.preventDefault());
+        page.webContents.setWindowOpenHandler(()=>({action:'deny'}));
+        await page.loadURL(url.href);
+        const pdf=await page.webContents.printToPDF({printBackground:true});
+        const {filePath}=await dialog.showSaveDialog(win,{defaultPath:'page.pdf'});
+        if (filePath) await writeFile(filePath,pdf,{flag:'wx'});
+      } finally { page.destroy(); }
+    }),
+    action('Download video from Text input',async()=>{
+      const url=await urlFromEditor();
+      if (!url) return;
+      if (!downloader) {
+        // Chromium handles direct video links without sharing local cookies.
+        const {session:electronSession}=require('electron');
+        const isolated=electronSession.fromPartition('video-'+randomBytes(8).toString('hex'));
+        isolated.once('will-download',(event,item)=>{
+          if (!item.getMimeType().startsWith('video/')) {
+            event.preventDefault();
+            info('Direct video required','Use an HTTPS link to a video file or install yt-dlp for supported sites.');
+          }
+        });
+        isolated.downloadURL(url.href);
+        return;
+      }
+      const {filePath}=await dialog.showSaveDialog(win,{defaultPath:'video.mp4'});
+      if (!filePath) return;
+      await temporary(async dir=>{
+        await exec('yt-dlp',['--ignore-config','--no-playlist','--no-plugin-dirs','--no-progress','--max-filesize','500M',
+          '-f','b[ext=mp4]','-o','video.mp4','--',url.href],{cwd:dir,timeout:300000});
+        await copyFile(join(dir,'video.mp4'),filePath,constants.COPYFILE_EXCL);
+      });
+    }),
+    {type:'separator'},
+    ...Object.entries(panels()).map(([label,id])=>action(label,()=>shell.openExternal((mac?'x-apple.systempreferences:':'ms-settings:')+id)))
+  ];
+  if (mac) actions.push(
+    ...require("./macos.cjs")(win,action,confirm,info),
+    action('Network speed test',async()=>info('Network quality',(await exec('/usr/bin/networkQuality',[],{timeout:120000})).stdout)),
+    action('Applications in Finder',()=>shell.openPath('/Applications')),
+    action('Inspect app signature',async()=>{
+      const {filePaths}=await dialog.showOpenDialog(win,{properties:['openFile'],filters:[{name:'Application',extensions:['app']}]});
+      if (!filePaths.length) return;
+      const result=await exec('/usr/bin/codesign',['-dv','--verbose=2',filePaths[0]]);
+      await info('App signature',result.stderr);
+    }),
+    action('Manage removable disks',()=>shell.openPath('/System/Applications/Utilities/Disk Utility.app'))
+  );
+  Menu.setApplicationMenu(Menu.buildFromTemplate([
+    ...(mac?[{role:'appMenu'}]:[]),{role:'fileMenu'},{role:'editMenu'},
+    {label:'Utilities',submenu:actions},{role:'viewMenu'},{role:'windowMenu'}
+  ]));
+};

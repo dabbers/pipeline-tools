@@ -1,34 +1,44 @@
+import { wasmMedia } from '../../shared/wasm-media.js';
+import { ocrTools } from '../../shared/ocr.js';
+import { fileURLToPath } from 'node:url';
+import { wifi } from '../../shared/developer.js';
+import { nativeTools } from "./native.js";
+import { Worker } from 'node:worker_threads';
+import { documents } from '../../shared/documents.js';
 import { createHash } from 'node:crypto';
 import sharp from 'sharp';
 import QRCode from 'qrcode';
-import JSZip from 'jszip';
+import { fileTools } from '../../shared/files.js';
+import { imageTools } from '../../shared/images.js';
 import { tool, number, string, choice } from '../../shared/components.js';
 import { portable } from '../../shared/portable.js';
 import { mediaTools, optional, installed } from './media.js';
 
-const fileTypes = ['text', 'image', 'pdf', 'video', 'audio', 'binary'];
+
 const hash = (file, algorithm = 'sha256') => createHash(algorithm).update(file.data).digest('hex');
 const png = async data => ({ type: 'image', mimeType: 'image/png', data: await data });
 
 export const extensions = [
-  ...portable, ...optional, ...(installed('ffmpeg') ? mediaTools : []),
+  ...nativeTools,
+  ...documents((...workerData) => new Promise((resolve, reject) => {
+    const worker = new Worker(new URL('./password-worker.js', import.meta.url), { workerData, execArgv: [], stdout:true, stderr:true });
+    worker.once('message', resolve);
+    worker.once('error', reject);
+    worker.once('exit', () => reject(Error('PDF operation failed')));
+  })),
+  ...portable, ...optional,
+  ...(installed('ffmpeg') ? mediaTools.filter(t => t.category !== 'video' || t.name !== 'merge' || installed('ffprobe')) : []),
+  ...(!installed('tesseract') ? ocrTools({
+    langPath:fileURLToPath(new URL('4.0.0_best_int/',import.meta.resolve('@tesseract.js-data/eng'))),
+    cacheMethod:'none'
+  }, data=>Buffer.from(data)) : []),
+  wifi(value=>png(QRCode.toBuffer(value))),
   tool('developer/qr', 'Generate a QR code as PNG', input => png(QRCode.toBuffer(String(input.data))), [], 'text', 'image'),
-  tool('files/hash', 'Compute file checksum', (input, p) => ({ type: 'text', data: hash(input, p.algorithm) }),
-    [choice('algorithm','sha256','sha512','md5')], fileTypes, 'text'),
-  tool('files/duplicates', 'List identical files by selection number', ({ files }) => {
-    const groups = new Map();
-    files.forEach((file, i) => {
-      const key = hash(file);
-      groups.set(key, [...(groups.get(key) ?? []), i + 1]);
-    });
-    return { type: 'text', data: JSON.stringify([...groups.values()].filter(group => group.length > 1)) };
-  }, [], fileTypes, 'text', true),
-  tool('files/rename', 'Number files under a new prefix and export a ZIP', async ({ files }, { prefix }) => {
-    if (!/^[\w -]+$/.test(prefix)) throw Error('Use letters, digits, spaces, underscores or hyphens');
-    const zip = new JSZip();
-    files.forEach((file, i) => zip.file(prefix + '-' + (i + 1) + (file.name?.match(/\.[a-z0-9]+$/i)?.[0] ?? ''), file.data));
-    return { type: 'binary', mimeType: 'application/zip', data: await zip.generateAsync({ type: 'nodebuffer' }) };
-  }, [string('prefix')], fileTypes, 'binary', true),
+  ...fileTools(hash,['sha256','sha512','md5']),
+  ...imageTools(async input => {
+    const { data, info } = await sharp(input.data,{limitInputPixels:32000000}).rotate().toColourspace('srgb').ensureAlpha().raw().toBuffer({resolveWithObject:true});
+    return { data, width:info.width, height:info.height };
+  }),
   tool('image/remove-metadata', 'Apply orientation and strip metadata', input => png(sharp(input.data).rotate().png().toBuffer()), [], 'image'),
   tool('image/blur', 'Apply Gaussian blur', (input, p) => png(sharp(input.data).blur(p.sigma).png().toBuffer()), [number('sigma', 5, .3, 100)], 'image'),
   tool('image/watermark', 'Add a text watermark at bottom right', (input, p) => {
@@ -36,3 +46,11 @@ export const extensions = [
     return png(sharp(input.data).composite([{ input: { text: { text, font: 'sans 24', rgba: true } }, gravity: 'southeast' }]).png().toBuffer());
   }, [string('text')], 'image')
 ];
+
+// Fill only missing slots, so native and WASM builds expose the same IDs.
+if (!installed('ffmpeg') || !installed('ffprobe')) {
+  for (const component of wasmMedia()) {
+    if (installed('ffmpeg') && !(component.category==='video' && ['merge','info'].includes(component.name))) continue;
+    if (!extensions.some(t=>t.category===component.category && t.name===component.name)) extensions.push(component);
+  }
+}

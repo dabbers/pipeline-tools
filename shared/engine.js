@@ -1,12 +1,18 @@
+import { referencesFor } from './reference.js';
+import { executeBatch } from './batch.js';
 import { register, parameters } from './components.js';
 
 export function createEngine(catalog, toolExecutors, components, { allowUrl = false } = {}) {
   register(catalog, toolExecutors, components);
+  for (const tools of Object.values(catalog)) {
+    for (const t of tools) t.references = referencesFor(t.category + '/' + t.name);
+  }
   const getToolDefinition = (category, name) =>
     Object.hasOwn(catalog, category) && catalog[category].find(tool => tool.name === name);
   return { executePipeline, validatePipeline, getToolDefinition, getAllTools: () => catalog };
 
   async function executePipeline(pipeline, inputData, files = {}) {
+    if (pipeline.batch) return executeBatch(pipeline, files, executePipeline);
     const results = Object.create(null);
     const timings = Object.create(null);
     let currentInput = null;

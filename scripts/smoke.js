@@ -12,12 +12,18 @@ try {
   browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? '/usr/bin/chromium' });
   for (const host of [server, mobile]) {
     const page = await browser.newPage({ viewport: { width: 390, height: 840 } });
-    page.setDefaultTimeout(5000);
+    page.setDefaultTimeout(20000);
     page.on('pageerror', err => console.error(err));
     await page.goto('http://127.0.0.1:' + host.address().port);
     await page.waitForFunction(() => Object.keys(app.tools).length > 0);
     console.log(host === mobile ? 'offline' : 'website', await page.evaluate(() => Object.values(app.tools).flat().length));
     if (host === mobile) assert.equal(await page.evaluate(() => !!window.localTools), true);
+    await page.getByText('Pick map coordinates',{exact:true}).click();
+    await page.selectOption('.map-dialog select',{label:'France'});
+    await page.click('.map-dialog canvas');
+    await page.click('.map-dialog [value=use]');
+    assert.ok(await page.evaluate(()=>app.pipeline.steps[0]?.tool==='developer/coordinates'));
+    await page.click('#newPipelineBtn');
     await page.click('[data-tab=text]');
     await page.fill('#textInput','a,b\n1,2');
     await page.click('#addStepBtn');
@@ -27,6 +33,40 @@ try {
     await page.waitForSelector('#outputArea pre');
     assert.deepEqual(JSON.parse(await page.innerText('#outputArea pre')), [{ a:'1', b:'2' }]);
     console.log('Overflow px', await page.evaluate(() => document.body.scrollWidth - innerWidth));
+    await page.fill('#catalogSearch','add password');
+    await page.click('[data-id="pdf/add-password"]');
+    await page.fill('[data-param=password]','secret-test');
+    await page.locator('[data-param=password]').blur();
+    assert.equal(new URL(page.url()).search,'');
+    if (host === mobile) {
+      const results = await page.evaluate(async () => {
+        async function run(input, steps) {
+          const form=new FormData();
+          form.set('options','{}');
+          form.set('pipeline',JSON.stringify({steps:steps.map(([tool,params],i)=>({
+            id:'s'+i,tool,params,input:{type:i?'previous':typeof input==='string'?'text':tool==='image/gif'?'multi-upload':'upload'}
+          }))}));
+          form.set(typeof input==='string'?'text':'file',input);
+          const response=await window.localTools.execute(form);
+          if (!response.success) throw Error(JSON.stringify(response.errors));
+          return response.result;
+        }
+        const pass={password:'local-test'};
+        const pdf=await run('Hello',[['docs/markdown-pdf'],['pdf/add-password',pass],['pdf/remove-password',pass],['pdf/text']]);
+        const canvas=document.createElement('canvas');
+        canvas.width=500;canvas.height=120;
+        const ctx=canvas.getContext('2d');
+        ctx.fillStyle='white';ctx.fillRect(0,0,500,120);
+        ctx.fillStyle='black';ctx.font='56px sans-serif';ctx.fillText('HELLO',40,80);
+        const blob=await new Promise(resolve=>canvas.toBlob(resolve));
+        const image=new File([blob],'text.png',{type:'image/png'});
+        const ocr=await run(image,[['image/ocr']]);
+        const gif=await run(image,[['image/gif']]);
+        return [pdf.data,ocr.data.trim(),gif.mimeType,gif.data.slice(0,4)];
+      });
+      assert.deepEqual(results,['Hello','HELLO','image/gif','R0lG']);
+      console.log('Offline PDF password, OCR and GIF passed');
+    }
     await page.close();
   }
 } finally {

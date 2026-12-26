@@ -23,6 +23,8 @@ if (process.versions.electron) {
     next();
   });
 } else app.use(cors());
+app.get('/countries.json', (_,res)=>res.sendFile(path.resolve(__dirname,'../node_modules/world-atlas/countries-110m.json')));
+app.get('/topojson.js', (_,res)=>res.sendFile(path.resolve(__dirname,'../node_modules/topojson-client/dist/topojson-client.min.js')));
 app.get('/pako.min.js', (_, res) => res.sendFile(path.resolve(__dirname, '../node_modules/pako/dist/pako.min.js')));
 app.use(express.json({ limit: '100mb' }));
 app.use(express.static(path.join(__dirname, '..', 'public')));
@@ -272,6 +274,9 @@ app.post('/api/share', (req, res) => {
       });
     }
     
+    if (pipeline.steps.some(s => getToolDefinition(...s.tool.split('/')).params.some(p => p.secret))) {
+      return res.status(400).json({ error: 'Pipelines containing passwords cannot be shared' });
+    }
     const result = createShare(pipeline, {
       inputType,
       inputUrl,
@@ -329,6 +334,7 @@ function formatResult(result) {
   
   const formatted = {
     type: result.type,
+    extension: result.extension,
     mimeType: result.mimeType
   };
   

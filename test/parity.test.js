@@ -1,0 +1,129 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { PDFDocument } from 'pdf-lib';
+import { executePipeline, getAllTools } from '../server/pipeline.js';
+import { installed } from '../server/tools/media.js';
+import { execFileSync } from 'node:child_process';
+import JSZip from 'jszip';
+
+const text = data => ({data,type:'text',mimeType:'text/plain'});
+async function step(tool, input, params={}) {
+  const multi = Array.isArray(input);
+  const files = Object.fromEntries((multi ? input : [input]).map((f,i) => ['f'+i,
+    {buffer:f.data,mimetype:f.mimeType ?? (f.type==='text'?'text/plain':'application/octet-stream'),originalname:f.name || 'file'+i+'.txt'}]));
+  const pipeline = {steps:[{tool,id:'s',params,input:{type:multi?'multi-upload':'upload'}}]};
+  return (await executePipeline(pipeline,{file:files.f0},files)).result;
+}
+
+test('PDF encryption requires the supplied password and restores the content', async () => {
+  const input=await step('docs/markdown-pdf',text('# Hello'));
+  const password='test-pass';
+  const locked=await step('pdf/add-password',input,{password});
+  await assert.rejects(PDFDocument.load(locked.data));
+  await assert.rejects(step('pdf/remove-password',locked,{password:'wrong'}));
+  const unlocked=await step('pdf/remove-password',locked,{password});
+  assert.equal((await step('pdf/text',unlocked)).data,'Hello');
+});
+
+test('redaction rebuilds the page without source text, fields or metadata',async () => {
+  const source=await PDFDocument.create();
+  source.setTitle('private title');
+  const page=source.addPage([200,200]);
+  page.drawText('private',{x:5,y:180,size:12});
+  const form=source.getForm();
+  form.createTextField('name').addToPage(page,{x:10,y:40,width:100,height:15});
+  const input={data:await source.save(),mimeType:'application/pdf'};
+  const filled=await step('pdf/fill',input,{fields:'{"name":"Alice"}'});
+  const signed=await step('pdf/sign',filled,{signature:'Alice',x:10,y:10});
+  assert.match((await step('pdf/text',signed)).data,/Alice/);
+  const redacted=await step('pdf/redact',signed,{width:100,height:40});
+  assert.equal((await step('pdf/text',redacted)).data,'');
+  assert.equal((await PDFDocument.load(redacted.data)).getTitle(),undefined);
+  const images=await JSZip.loadAsync((await step('pdf/images',redacted,{scale:1})).data);
+  const png={data:await images.file('page-1.png').async('nodebuffer'),mimeType:'image/png'};
+  assert.equal((await step('image/color',png,{x:10,y:10})).data,'#000000');
+  assert.equal((await step('image/color',png,{x:150,y:10})).data,'#ffffff');
+  const word=await JSZip.loadAsync((await step('pdf/word',signed)).data);
+  assert.match(await word.file('word/document.xml').async('string'),/Alice/);
+});
+
+test('shared QR, image and archive workflows',async () => {
+  const qr=await step('developer/qr',text('hello'));
+  assert.equal((await step('image/read-qr',qr)).data,'hello');
+  const framed=await step('image/beautify',qr);
+  const outlined=await step('image/annotate',framed);
+  const redacted=await step('image/redact',outlined);
+  assert.equal((await step('image/color',redacted)).data,'#000000');
+  const zip=await step('files/zip',[text('abc'),text('def')]);
+  const names=JSON.parse((await step('files/list-zip',zip)).data);
+  assert.equal(names.length,2);
+  assert.equal(Buffer.from((await step('files/unzip',zip,{entry:names[1]})).data).toString(),'def');
+});
+
+test('every registered tool has a unique ID and a typed output',()=>{
+  for(const [key,specs] of Object.entries(getAllTools())) {
+    assert.equal(new Set(specs.map(t=>t.name)).size,specs.length);
+    for (const spec of specs) { assert.equal(key,spec.category); assert.ok(spec.outputType); }
+  }
+});
+
+test('video join retains audio and captions burn into the output', {skip: !installed('ffmpeg') || !installed('ffprobe')}, async () => {
+  const ffmpeg = args => execFileSync('ffmpeg',['-v','error',...args,'-f','matroska','pipe:1']);
+  const clip = ['-f','lavfi','-i','color=size=96x96:duration=1'];
+  const silent = {mimeType:'video/x-matroska', data:ffmpeg(clip)};
+  const sound = {mimeType:'video/x-matroska', data:ffmpeg([...clip,'-f','lavfi','-i','sine=duration=1'])};
+  const merged = await step('video/merge',[sound,silent]);
+  const streams = JSON.parse(execFileSync('ffprobe',['-v','error','-show_streams','-of','json','pipe:0'],{input:merged.data})).streams;
+  assert.ok(streams.some(s=>s.codec_type==='audio'));
+  assert.ok(Number(streams.find(s=>s.codec_type==='video').duration)>=1.9);
+  const sub = await step('video/subtitles',merged,{srt:'1\n00:00:00,000 --> 00:00:01,000\nHello\n'});
+  assert.ok(sub.data.length>0);
+});
+
+test('reference maps cover every named Mac and Windows entry',async()=>{
+  const { reference }=await import('../shared/reference.js');
+  assert.equal(reference.filter(r=>r.platform==='Mac').length,102);
+  assert.equal(reference.filter(r=>r.platform==='Windows').length,47);
+  const catalog=getAllTools();
+  const optional=new Set(['docs/odt','docs/docx','docs/xlsx','docs/pptx','audio/transcribe','image/blur-faces','image/remove-background','text/translate','pdf/searchable','image/ocr','text/speech','image/gif']);
+  for(const row of reference) {
+    for (const id of row.ids) {
+      if (id.startsWith('@') || optional.has(id) || /^(video|audio)\//.test(id) && !installed('ffmpeg')) continue;
+      const [category,name]=id.split('/');
+      assert.ok(catalog[category]?.find(t=>t.name===name)?.references.includes([row.platform,row.category,row.name].join(' / ')), id);
+    }
+  }
+});
+
+test('batch isolates input files and packs results without path components',async()=>{
+  const files={ a:{originalname:'x.txt',mimetype:'text/plain',buffer:Buffer.from('one')},
+    b:{originalname:'../x.txt',mimetype:'text/plain',buffer:Buffer.from('two')} };
+  const run=await executePipeline({batch:true,steps:[{id:'s',tool:'text/uppercase',input:{type:'upload',fileId:'a'}}]}, {}, files);
+  const zip=await JSZip.loadAsync(run.result.data);
+  assert.deepEqual(await Promise.all(Object.values(zip.files).map(f=>f.async('string'))),['ONE','TWO']);
+  assert.ok(Object.keys(zip.files).every(name=>!name.includes('/')));
+});
+
+test('developer tools accept geographic coordinates, v7 UUIDs and guest Wi-Fi QR codes',async()=>{
+  const distance=await step('developer/coordinates',text('0,0\n0,1'));
+  assert.equal(JSON.parse(distance.data)[1].totalKm,111.195);
+  const uuid=await step('developer/uuid',text(''),{version:'v7'});
+  assert.equal(JSON.parse((await step('developer/inspect-uuid',uuid)).data).version,7);
+  const code=await step('developer/wifi-qr',text(''),{network:'guest',password:'pass;word'});
+  assert.equal((await step('image/read-qr',code)).data,'WIFI:T:WPA;S:guest;P:pass\\;word;;');
+});
+
+test('editable document round trip through LibreOffice', {skip:process.env.PIPELINE_OFFICE!=='1'||!installed('soffice')},async()=>{
+  const pdf=await step('docs/markdown-pdf',text('Meeting notes'));
+  const word=await step('pdf/word',pdf);
+  const converted=await step('docs/docx',word);
+  assert.match((await step('pdf/text',converted)).data,/Meeting notes/);
+});
+
+test('raster compression and PDF image formats',async()=>{
+  const doc=await step('docs/markdown-pdf',text('Hello'));
+  const result=await step('pdf/compress',doc,{mode:'jpeg'});
+  assert.ok(result.data.length<=doc.data.length);
+  const zip=await JSZip.loadAsync((await step('pdf/images',doc,{format:'jpg'})).data);
+  assert.ok(zip.file('page-1.jpg'));
+});

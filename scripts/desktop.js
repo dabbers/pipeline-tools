@@ -9,6 +9,10 @@ const cross = platform !== process.platform || arch !== process.arch;
 console.log(await packager({
   dir: '.', out: 'dist', name: 'Pipeline Tools', executableName: 'pipeline-tools',
   appBundleId: 'app.pipelinetools.desktop', electronVersion: '41.0.2',
+  extendInfo: {
+    NSMicrophoneUsageDescription:'Record a clip when you select Record audio.',
+    NSCameraUsageDescription:'Capture a document when you choose Scan to PDF.'
+  },
   platform, arch, overwrite: true, asar: false,
   ignore: [/^\/(ios|data|uploads|temp|dist|www|test|scripts|\.github|public\/temp)(\/|$)/,
     ...(cross ? [/^\/node_modules(\/|$)/] : [])],

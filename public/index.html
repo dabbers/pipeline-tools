@@ -10,7 +10,7 @@
 <body>
   <header>
     <div class="header-content">
-      <h1>⚡ Pipeline Tools</h1>
+      <h1>Pipeline Tools</h1>
       <nav>
         <button id="newPipelineBtn" class="btn btn-ghost">New Pipeline</button>
         <button id="shareBtn" class="btn btn-secondary">Share Pipeline</button>
@@ -20,6 +20,16 @@
   </header>
 
   <main>
+    <section class="workbench" aria-label="Tool catalog">
+      <div class="library-title">
+        <h2>Tool library</h2>
+        <input type="search" id="catalogSearch" placeholder="Search tools  ·  Ctrl / ⌘ K" aria-label="Search tools">
+      </div>
+      <div id="catalogTabs" aria-label="Categories"></div>
+      <div id="catalogTools"></div>
+      <div id="deviceActions"></div>
+      <p id="deviceStatus" role="status"></p>
+    </section>
     <div class="pipeline-container">
       <!-- Input Panel -->
       <section class="panel input-panel">
@@ -39,6 +49,7 @@
               <input type="file" id="fileInput" hidden multiple>
             </div>
           </div>
+          <label class="checkbox-label"><input type="checkbox" id="batchMode"> Run separately on each file and save a ZIP</label>
           <div id="fileList" class="file-list"></div>
         </div>
         
@@ -163,6 +174,8 @@
     </div>
   </div>
 
+  <script src="/topojson.js"></script>
+  <script src="/workbench.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>

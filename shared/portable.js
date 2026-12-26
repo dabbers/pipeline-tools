@@ -1,3 +1,5 @@
+import { developer } from './developer.js';
+import { language } from "./language.js";
 import Papa from 'papaparse';
 import { diffLines } from 'diff';
 import { PDFDocument, degrees, rgb } from 'pdf-lib';
@@ -15,13 +17,13 @@ const edit = (name, description, fn, params) => tool('pdf/' + name, description,
 }, params, 'pdf');
 
 export const portable = [
+  ...language, ...developer,
   transform('developer/csv-json', 'Convert CSV with headers to JSON', s => {
     const result = Papa.parse(s, { header: true, skipEmptyLines: true });
     if (result.errors.some(e => e.code !== 'UndetectableDelimiter')) throw Error(result.errors[0].message);
     return pretty(result.data);
   }),
   transform('developer/json-csv', 'Convert a JSON array to CSV', s => Papa.unparse(JSON.parse(s), { escapeFormulae: true })),
-  transform('developer/uuid', 'Generate a random UUID v4 (input ignored)', () => crypto.randomUUID()),
   transform('developer/password', 'Generate a random password (input ignored)', (_, { length }) =>
     Array.from(crypto.getRandomValues(new Uint8Array(length)), n =>
       'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'[n % 64]).join(''), [number('length', 24, 8, 256)]),
@@ -29,7 +31,7 @@ export const portable = [
     Array.from(s, c => c + ' U+' + c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')).join('\n')),
   transform('developer/diff', 'Compare lines with another text', (s, p) => pretty(diffLines(s, p.other)), [string('other')]),
   transform('developer/regex', 'List matches for a regular expression', (s, p) =>
-    pretty(Array.from(s.matchAll(new RegExp(p.pattern, 'gu')), m => ({ index: m.index, match: m[0] }))), [string('pattern')]),
+    pretty(Array.from(s.matchAll(new RegExp(p.pattern, 'gu')), m => ({ index: m.index, match: m[0], groups:m.slice(1), named:m.groups }))), [string('pattern')]),
   transform('developer/jwt-decode', 'Read JWT header and claims without verifying authenticity', s => {
     const parts = s.trim().split('.');
     if (parts.length !== 3) throw Error('Expected a JWT');
@@ -38,32 +40,43 @@ export const portable = [
     return pretty({ header: decode(parts[0]), claims: decode(parts[1]), verified: false });
   }),
   transform('text/clean-link', 'Strip common tracking parameters', s => {
-    const url = new URL(s);
+    let url = new URL(s);
+    const destination = /(^|\.)google\.com$/.test(url.hostname) && url.pathname==='/url' ?
+      url.searchParams.get('q') || url.searchParams.get('url') :
+      /(^|\.)facebook\.com$/.test(url.hostname) && url.pathname==='/l.php' ? url.searchParams.get('u') : null;
+    if (destination && /^https?:\/\//i.test(destination)) url = new URL(destination);
     for (const key of [...url.searchParams.keys()]) if (/^(utm_|fbclid$|gclid$|msclkid$)/i.test(key)) url.searchParams.delete(key);
     return url.href;
   }),
   transform('text/word-count', 'Count words, lines and Unicode characters', s => pretty({
+    sentences:s.match(/[^.!?]+[.!?]+|[^.!?]+$/g)?.filter(v=>v.trim()).length ?? 0,
+    paragraphs:s.split(/\n\s*\n/).filter(v=>v.trim()).length,
+    readingMinutes:Math.ceil((s.match(/\S+/gu)?.length ?? 0)/220),
     words: s.match(/\S+/gu)?.length ?? 0, lines: s ? s.split(/\r?\n/).length : 0, characters: Array.from(s).length
   })),
   transform('text/sort-lines', 'Sort lines alphabetically', s => s.split(/\r?\n/).sort().join('\n')),
   transform('text/unique-lines', 'Remove duplicate lines', s => [...new Set(s.split(/\r?\n/))].join('\n')),
-  tool('pdf/compress', 'Repack PDF object streams losslessly, retaining the smaller file', async ({ data }) => {
-    const source = await PDFDocument.load(data, { updateMetadata: false });
-    const result = await pdf(source);
-    if (result.data.length > data.length) result.data = data;
-    return result;
-  }, [], 'pdf'),
   tool('pdf/merge', 'Merge PDFs in selection order', async ({ files }) => {
     const doc = await PDFDocument.create();
     for (const file of files) {
+      if (file.type==='image') {
+        const image = await (file.mimeType==='image/png' ? doc.embedPng(file.data) : doc.embedJpg(Uint8Array.from(file.data)));
+        doc.addPage([image.width,image.height]).drawImage(image);
+        continue;
+      }
       const source = await PDFDocument.load(file.data);
       for (const page of await doc.copyPages(source, source.getPageIndices())) doc.addPage(page);
     }
     return pdf(doc);
-  }, [], 'pdf', 'pdf', true),
+  }, [], ['pdf','image'], 'pdf', true),
   tool('pdf/extract', 'Extract or reorder pages by number, e.g. 3,1,2', async ({ data }, { pages }) => {
     const source = await PDFDocument.load(data);
-    const indices = pages.split(',').map(n => Number(n) - 1);
+    const indices = pages.split(',').flatMap(range=>{
+      const parts=range.trim().split('-').map(Number);
+      const [start,end=start]=parts;
+      if (parts.length>2 || !Number.isInteger(start) || !Number.isInteger(end) || start<1 || end<start || end>source.getPageCount()) throw Error('Invalid page range');
+      return Array.from({length:end-start+1},(_,i)=>start-1+i);
+    });
     if (indices.some(n => !Number.isInteger(n) || n < 0 || n >= source.getPageCount())) throw Error('Invalid page number');
     const doc = await PDFDocument.create();
     for (const page of await doc.copyPages(source, indices)) doc.addPage(page);

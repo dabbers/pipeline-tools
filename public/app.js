@@ -21,14 +21,17 @@ class PipelineApp {
   async init() {
     await this.loadTools();
     this.setupEventListeners();
-    this.loadFromUrl();
+    if (!window.localTools) this.loadFromUrl();
   }
 
   async loadTools() {
     try {
-      const response = await fetch('/api/tools');
-      const data = await response.json();
+      const data = window.localTools?.catalog ?? await (await fetch('/api/tools')).json();
       this.tools = data.categories;
+      if (data.desktop) {
+        document.querySelector('[data-tab=url]').hidden = true;
+        document.querySelector('#shareBtn').hidden = true;
+      }
     } catch (err) {
       console.error('Failed to load tools:', err);
     }
@@ -175,7 +178,7 @@ class PipelineApp {
       item.innerHTML = `
         ${thumbnailHtml || `<span class="file-icon">${this.getFileIcon(file.type)}</span>`}
         <div class="file-details">
-          <h4>${file.name}</h4>
+          <h4>${this.escapeHtml(file.name)}</h4>
           <span>${this.formatFileSize(file.size)} • ${file.type || 'unknown'}</span>
         </div>
         <span class="file-id">${fileId}</span>
@@ -211,13 +214,7 @@ class PipelineApp {
     
     const preview = document.getElementById('urlPreview');
     preview.classList.remove('hidden');
-    preview.innerHTML = `<p>URL set: ${url}</p>`;
-    
-    // Try to preview if it's an image
-    if (url.match(/\.(jpg|jpeg|png|gif|webp)$/i)) {
-      preview.innerHTML += `<img src="${url}" alt="Preview" onerror="this.style.display='none'">`;
-    }
-    
+    preview.textContent = 'URL set: ' + url;
     this.syncToUrl(true);
   }
 
@@ -336,7 +333,7 @@ class PipelineApp {
   filterTools(query) {
     const lowerQuery = query.toLowerCase();
     document.querySelectorAll('.tool-item').forEach(item => {
-      const text = item.textContent.toLowerCase();
+      const text = item.dataset.tool + ' ' + item.textContent.toLowerCase();
       item.style.display = text.includes(lowerQuery) ? '' : 'none';
     });
     document.querySelectorAll('.tool-category').forEach(cat => {
@@ -423,7 +420,7 @@ class PipelineApp {
         <div class="step-header">
           <div class="step-title">
             <span class="step-number">${index + 1}</span>
-            <span>${name}</span>
+            <span>${this.escapeHtml(name)}</span>
           </div>
           <div class="step-actions">
             <button class="move-up" title="Move up">↑</button>
@@ -559,7 +556,7 @@ class PipelineApp {
           return `
             <label class="file-checkbox">
               <input type="checkbox" data-multi-file="${inp.id}" ${checked}>
-              <span class="file-checkbox-label">${icon} ${inp.label}</span>
+              <span class="file-checkbox-label">${icon} ${this.escapeHtml(inp.label)}</span>
             </label>
           `;
         }).join('');
@@ -579,7 +576,7 @@ class PipelineApp {
     else if (stepIndex === 0 && this.inputType === 'upload' && this.inputFiles.size > 1) {
       const currentFileId = step.input?.fileId || '';
       const fileOptions = Array.from(this.inputFiles.entries()).map(([id, data]) => 
-        `<option value="${id}" ${currentFileId === id ? 'selected' : ''}>${data.name} (${id})</option>`
+        `<option value="${id}" ${currentFileId === id ? 'selected' : ''}>${this.escapeHtml(data.name)} (${id})</option>`
       ).join('');
       
       html += `
@@ -612,12 +609,12 @@ class PipelineApp {
           input = `<input type="checkbox" data-param="${param.name}" ${value ? 'checked' : ''}>`;
           break;
         case 'number':
-          input = `<input type="number" data-param="${param.name}" value="${value}" 
+          input = `<input type="number" data-param="${param.name}" value="${this.escapeHtml(value).replaceAll('"', '&quot;')}"
             ${param.min !== undefined ? `min="${param.min}"` : ''}
             ${param.max !== undefined ? `max="${param.max}"` : ''}>`;
           break;
         default:
-          input = `<input type="text" data-param="${param.name}" value="${value}">`;
+          input = `<input type="text" data-param="${param.name}" value="${this.escapeHtml(value).replaceAll('"', '&quot;')}">`;
       }
       
       return `
@@ -644,6 +641,8 @@ class PipelineApp {
     
     if (file) {
       const mime = file.type;
+      if (mime === 'application/pdf') return 'pdf';
+      if (mime.startsWith('text/') || mime === 'application/json') return 'text';
       if (mime.startsWith('video/')) return 'video';
       if (mime.startsWith('image/')) return 'image';
       if (mime.startsWith('audio/')) return 'audio';
@@ -706,13 +705,10 @@ class PipelineApp {
         formData.append('text', this.inputText);
       }
       
-      const response = await fetch('/api/pipeline/execute', {
-        method: 'POST',
-        body: formData
-      });
-      
-      const result = await response.json();
-      
+      const result = window.localTools
+        ? await window.localTools.execute(formData)
+        : await (await fetch('/api/pipeline/execute', { method: 'POST', body: formData })).json();
+
       if (result.success) {
         this.lastResult = result.result;
         this.displayResult(result.result);
@@ -760,7 +756,7 @@ class PipelineApp {
           <p class="pdf-fallback">If the PDF doesn't display, <a href="data:application/pdf;base64,${result.data}" download="output.pdf">click here to download</a></p>`;
         break;
       default:
-        outputArea.innerHTML = `<pre>${result.data}</pre>`;
+        outputArea.textContent = `Download ${result.mimeType || "binary"} result below.`;
     }
   }
 
@@ -798,7 +794,7 @@ class PipelineApp {
     const outputArea = document.getElementById('outputArea');
     outputArea.innerHTML = errors.map(err => `
       <div class="error-message">
-        <strong>${err.code || 'Error'}:</strong> ${err.message}
+        <strong>${err.code || 'Error'}:</strong> ${this.escapeHtml(err.message)}
         ${err.stepId ? `<br><small>Step: ${err.stepId}</small>` : ''}
         ${err.suggestion ? `<br><small>Suggestion: ${err.suggestion}</small>` : ''}
       </div>
@@ -811,7 +807,7 @@ class PipelineApp {
     return div.innerHTML;
   }
 
-  downloadResult() {
+  async downloadResult() {
     if (!this.lastResult) return;
     
     let blob, filename;
@@ -827,10 +823,16 @@ class PipelineApp {
       }
       blob = new Blob([bytes], { type: this.lastResult.mimeType });
       
-      const ext = this.lastResult.mimeType?.split('/')[1] || 'bin';
+      const ext = ({ 'audio/mpeg': 'mp3', 'video/quicktime': 'mov', 'video/x-matroska': 'mkv' })[this.lastResult.mimeType]
+        || this.lastResult.mimeType?.split('/')[1] || 'bin';
       filename = `output.${ext}`;
     }
     
+    if (window.localTools) {
+      try { await window.localTools.save(blob, filename); }
+      catch (error) { this.displayError([error]); }
+      return;
+    }
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -1025,6 +1027,7 @@ class PipelineApp {
 
   // Sync current state to browser URL (debounced)
   syncToUrl(immediate = false) {
+    if (window.localTools) return;
     // Clear any pending sync
     if (this.syncDebounceTimer) {
       clearTimeout(this.syncDebounceTimer);

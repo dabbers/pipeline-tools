@@ -1,0 +1,96 @@
+import Papa from 'papaparse';
+import { diffLines } from 'diff';
+import { PDFDocument, degrees, rgb } from 'pdf-lib';
+import JSZip from 'jszip';
+import { tool, string, number } from './components.js';
+
+const transform = (id, description, fn, params) => tool(id, description,
+  ({ data }, options) => ({ type: 'text', data: fn(String(data), options) }), params);
+const pretty = value => JSON.stringify(value, null, 2);
+const pdf = async doc => ({ type: 'pdf', mimeType: 'application/pdf', data: new Uint8Array(await doc.save()) });
+const edit = (name, description, fn, params) => tool('pdf/' + name, description, async ({ data }, options) => {
+  const doc = await PDFDocument.load(data);
+  await fn(doc, options);
+  return pdf(doc);
+}, params, 'pdf');
+
+export const portable = [
+  transform('developer/csv-json', 'Convert CSV with headers to JSON', s => {
+    const result = Papa.parse(s, { header: true, skipEmptyLines: true });
+    if (result.errors.some(e => e.code !== 'UndetectableDelimiter')) throw Error(result.errors[0].message);
+    return pretty(result.data);
+  }),
+  transform('developer/json-csv', 'Convert a JSON array to CSV', s => Papa.unparse(JSON.parse(s), { escapeFormulae: true })),
+  transform('developer/uuid', 'Generate a random UUID v4 (input ignored)', () => crypto.randomUUID()),
+  transform('developer/password', 'Generate a random password (input ignored)', (_, { length }) =>
+    Array.from(crypto.getRandomValues(new Uint8Array(length)), n =>
+      'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'[n % 64]).join(''), [number('length', 24, 8, 256)]),
+  transform('developer/unicode', 'Inspect Unicode code points', s =>
+    Array.from(s, c => c + ' U+' + c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')).join('\n')),
+  transform('developer/diff', 'Compare lines with another text', (s, p) => pretty(diffLines(s, p.other)), [string('other')]),
+  transform('developer/regex', 'List matches for a regular expression', (s, p) =>
+    pretty(Array.from(s.matchAll(new RegExp(p.pattern, 'gu')), m => ({ index: m.index, match: m[0] }))), [string('pattern')]),
+  transform('developer/jwt-decode', 'Read JWT header and claims without verifying authenticity', s => {
+    const parts = s.trim().split('.');
+    if (parts.length !== 3) throw Error('Expected a JWT');
+    const decode = part => JSON.parse(new TextDecoder().decode(Uint8Array.from(
+      atob(part.replaceAll('-', '+').replaceAll('_', '/')), c => c.charCodeAt(0))));
+    return pretty({ header: decode(parts[0]), claims: decode(parts[1]), verified: false });
+  }),
+  transform('text/clean-link', 'Strip common tracking parameters', s => {
+    const url = new URL(s);
+    for (const key of [...url.searchParams.keys()]) if (/^(utm_|fbclid$|gclid$|msclkid$)/i.test(key)) url.searchParams.delete(key);
+    return url.href;
+  }),
+  transform('text/word-count', 'Count words, lines and Unicode characters', s => pretty({
+    words: s.match(/\S+/gu)?.length ?? 0, lines: s ? s.split(/\r?\n/).length : 0, characters: Array.from(s).length
+  })),
+  transform('text/sort-lines', 'Sort lines alphabetically', s => s.split(/\r?\n/).sort().join('\n')),
+  transform('text/unique-lines', 'Remove duplicate lines', s => [...new Set(s.split(/\r?\n/))].join('\n')),
+  tool('pdf/compress', 'Repack PDF object streams losslessly, retaining the smaller file', async ({ data }) => {
+    const source = await PDFDocument.load(data, { updateMetadata: false });
+    const result = await pdf(source);
+    if (result.data.length > data.length) result.data = data;
+    return result;
+  }, [], 'pdf'),
+  tool('pdf/merge', 'Merge PDFs in selection order', async ({ files }) => {
+    const doc = await PDFDocument.create();
+    for (const file of files) {
+      const source = await PDFDocument.load(file.data);
+      for (const page of await doc.copyPages(source, source.getPageIndices())) doc.addPage(page);
+    }
+    return pdf(doc);
+  }, [], 'pdf', 'pdf', true),
+  tool('pdf/extract', 'Extract or reorder pages by number, e.g. 3,1,2', async ({ data }, { pages }) => {
+    const source = await PDFDocument.load(data);
+    const indices = pages.split(',').map(n => Number(n) - 1);
+    if (indices.some(n => !Number.isInteger(n) || n < 0 || n >= source.getPageCount())) throw Error('Invalid page number');
+    const doc = await PDFDocument.create();
+    for (const page of await doc.copyPages(source, indices)) doc.addPage(page);
+    return pdf(doc);
+  }, [string('pages')], 'pdf'),
+  tool('pdf/split', 'Split into one PDF per page in a ZIP archive', async ({ data }) => {
+    const source = await PDFDocument.load(data);
+    const zip = new JSZip();
+    for (const i of source.getPageIndices()) {
+      const doc = await PDFDocument.create();
+      doc.addPage((await doc.copyPages(source, [i]))[0]);
+      zip.file('page-' + (i + 1) + '.pdf', await doc.save());
+    }
+    return { type: 'binary', mimeType: 'application/zip', data: await zip.generateAsync({ type: 'uint8array' }) };
+  }, [], 'pdf', 'binary'),
+  edit('watermark', 'Stamp text on each page', (doc, p) => {
+    for (const page of doc.getPages()) page.drawText(p.text, {
+      x: page.getWidth() / 5, y: page.getHeight() / 3, size: 36, rotate: degrees(30), opacity: 0.35, color: rgb(.3,.3,.3)
+    });
+  }, [string('text')]),
+  edit('page-numbers', 'Add centered page numbers', doc =>
+    doc.getPages().forEach((page, i) => page.drawText(String(i + 1), { x: page.getWidth()/2, y: 16, size: 12 }))),
+  edit('crop', 'Inset the visible page box in points (content remains in the file)', (doc, { margin }) => {
+    for (const page of doc.getPages()) {
+      const { x, y, width, height } = page.getCropBox();
+      if (Math.min(width, height) <= 2 * margin) throw Error('Margin too large');
+      page.setCropBox(x + margin, y + margin, width - 2*margin, height - 2*margin);
+    }
+  }, [number('margin', 20, 0, 1000)])
+];

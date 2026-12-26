@@ -859,3 +859,15 @@ textarea.text-input {
 .pdf-fallback a {
   color: var(--primary);
 }
+
+[hidden] { display: none !important; }
+@media (max-width: 620px) {
+  main, .panel, header { padding: 0.85rem; }
+  .header-content, nav, .input-tabs, .output-actions { flex-wrap: wrap; gap: .5rem; }
+  .pipeline-container, .panel, .step, .param-group { min-width: 0; }
+  .pipeline-container { grid-template-columns: minmax(0, 1fr); gap: .85rem; }
+  .modal-content { max-width: 96vw; padding: 1rem; }
+  input, select, textarea { font-size: 16px; max-width: 100%; }
+  .btn { min-height: 44px; }
+  body { padding-bottom: env(safe-area-inset-bottom); }
+}

@@ -4,3 +4,6 @@ uploads/
 temp/
 *.log
 .DS_Store
+
+dist/
+www/

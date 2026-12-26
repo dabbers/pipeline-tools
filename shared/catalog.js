@@ -748,13 +748,3 @@ export const TOOL_REGISTRY = {
     }
   ]
 };
-
-export function getToolDefinition(category, name) {
-  const tools = TOOL_REGISTRY[category];
-  if (!tools) return null;
-  return tools.find(t => t.name === name) || null;
-}
-
-export function getAllTools() {
-  return TOOL_REGISTRY;
-}

@@ -4,7 +4,8 @@ import cors from 'cors';
 import multer from 'multer';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { TOOL_REGISTRY, getToolDefinition, getAllTools } from './tools/registry.js';
+import { getToolDefinition, getAllTools } from './pipeline.js';
+const TOOL_REGISTRY = getAllTools();
 import { executePipeline, validatePipeline } from './pipeline.js';
 import { createShare, getShare, getShareStats } from './shares.js';
 
@@ -15,7 +16,14 @@ const app = express();
 const PORT = process.env.PORT || 8000;
 
 // Middleware
-app.use(cors());
+if (process.versions.electron) {
+  app.use((req, res, next) => {
+    const host = '127.0.0.1:' + req.socket.localPort;
+    if (req.headers.host !== host || (req.headers.origin && req.headers.origin !== 'http://' + host)) return res.sendStatus(403);
+    next();
+  });
+} else app.use(cors());
+app.get('/pako.min.js', (_, res) => res.sendFile(path.resolve(__dirname, '../node_modules/pako/dist/pako.min.js')));
 app.use(express.json({ limit: '100mb' }));
 app.use(express.static(path.join(__dirname, '..', 'public')));
 
@@ -84,7 +92,7 @@ const validateFileSize = (req, res, next) => {
 
 // List all tools
 app.get('/api/tools', (req, res) => {
-  res.json({ categories: getAllTools() });
+  res.json({ categories: getAllTools(), desktop: !!process.versions.electron });
 });
 
 // List tools by category
@@ -220,7 +228,7 @@ app.post('/api/tools/:category/:name/execute', upload.single('file'), validateFi
       steps: [{
         id: 'single',
         tool: `${category}/${name}`,
-        params: req.body.params || {},
+        params: typeof req.body.params === 'string' ? JSON.parse(req.body.params) : req.body.params || {},
         input: { type: req.file ? 'upload' : 'text' }
       }]
     };
@@ -326,8 +334,8 @@ function formatResult(result) {
   
   if (result.type === 'text') {
     formatted.data = result.data;
-  } else if (Buffer.isBuffer(result.data)) {
-    formatted.data = result.data.toString('base64');
+  } else if (result.data instanceof Uint8Array) {
+    formatted.data = Buffer.from(result.data).toString('base64');
   } else if (result.data) {
     formatted.data = result.data;
   }
@@ -346,6 +354,6 @@ app.get('/pipeline', (req, res) => {
 });
 
 // Start server
-app.listen(PORT, '0.0.0.0', () => {
-  console.log(`Pipeline Tools server running on http://localhost:${PORT}`);
+export const server = app.listen(process.versions.electron ? 0 : PORT, process.versions.electron ? '127.0.0.1' : '0.0.0.0', () => {
+  console.log(`Pipeline Tools server running on http://localhost:${server.address().port}`);
 });

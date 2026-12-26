@@ -1,5 +1,5 @@
 // Pipeline Share Storage
-import Database from 'better-sqlite3';
+import { DatabaseSync as Database } from 'node:sqlite';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import crypto from 'crypto';
@@ -8,7 +8,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 // Store shares in a SQLite database
-const DB_PATH = path.join(__dirname, '..', 'data', 'shares.db');
+const DB_PATH = path.join(process.env.PIPELINE_DATA || path.resolve(__dirname, '../data'), 'shares.db');
 
 // Ensure data directory exists
 import fs from 'fs';
@@ -127,7 +127,7 @@ export function getShareStats() {
 
 // Run cleanup on module load and periodically
 cleanupExpiredShares();
-setInterval(cleanupExpiredShares, 24 * 60 * 60 * 1000); // Daily cleanup
+setInterval(cleanupExpiredShares, 24 * 60 * 60 * 1000).unref(); // Daily cleanup
 
 export default {
   createShare,

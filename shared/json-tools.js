@@ -1,3 +1,4 @@
+import { Buffer } from 'buffer';
 // JSON manipulation tools
 import pako from 'pako';
 

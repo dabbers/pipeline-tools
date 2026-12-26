@@ -4,7 +4,9 @@ import fs from 'fs/promises';
 import path from 'path';
 import { v4 as uuidv4 } from 'uuid';
 
-const TEMP_DIR = './temp';
+import { tmpdir } from 'node:os';
+import { inputFlags } from './media.js';
+const TEMP_DIR = tmpdir();
 
 async function ensureTempDir() {
   try {
@@ -21,7 +23,7 @@ function runFFmpeg(args, inputData) {
     try {
       await fs.writeFile(inputFile, inputData);
       
-      const fullArgs = ['-y', '-i', inputFile, ...args, outputFile];
+      const fullArgs = ['-y', ...inputFlags, '-i', inputFile, ...args, outputFile];
       
       const ffmpeg = spawn('ffmpeg', fullArgs);
       let stderr = '';
@@ -64,7 +66,7 @@ function runFFprobe(args, inputData) {
     try {
       await fs.writeFile(inputFile, inputData);
       
-      const fullArgs = [...args, inputFile];
+      const fullArgs = [...args, ...inputFlags, inputFile];
       const ffprobe = spawn('ffprobe', fullArgs);
       let stdout = '';
       let stderr = '';
@@ -229,7 +231,7 @@ export const videoTools = {
     
     return new Promise((resolve, reject) => {
       const ffmpeg = spawn('ffmpeg', [
-        '-y', '-i', inputFile,
+        '-y', ...inputFlags, '-i', inputFile,
         '-vn', '-acodec', codecMap[format][0],
         outputFile
       ]);
@@ -325,7 +327,7 @@ export const videoTools = {
       const ffmpeg = spawn('ffmpeg', [
         '-y',
         '-ss', String(seconds),
-        '-i', inputFile,
+        ...inputFlags, '-i', inputFile,
         '-frames:v', '1',
         '-q:v', '2',
         outputFile

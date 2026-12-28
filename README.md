@@ -35,6 +35,7 @@ Run from a dedicated working folder. Use an absolute path to the checkout's bin/
 
 ```sh
 pipeline-tools list
+pipeline-tools inspect '{"file":"report.pdf","page":2}'
 node scripts/catalog.js
 pipeline-tools run '{"batch":true,"files":["a.png","b.png"],"steps":[{"tool":"image/remove-metadata"}],"output":"photos.zip"}'
 echo '{"text":"one two three","steps":[{"tool":"text/word-count"}]}' | pipeline-tools run
@@ -57,6 +58,8 @@ Example MCP configuration for a client supporting stdio. Replace both absolute p
 Use `list_files` to page through workspace entries. Pass an optional relative `folder` and use the returned `next` value as `offset` for the next page. File names and sizes are visible to the client. Use `validate_pipeline` or `pipeline-tools validate` with the same request as execution to check parameters, file paths, declared types and output collisions. Validation infers types from extensions. It cannot confirm file contents, codec support or model availability.
 
 Call `list_tools` with an optional query such as `audio`. Pass IDs and typed parameters to `run_pipeline` using the same JSON as the CLI. Each step consumes the previous result. Multi-file operations must come first. Use either text or an ordered array of relative file paths. For binary output supply an unused filename at the workspace root. Existing files are never overwritten. URL sources and nested pipelines are excluded from the local agent interface.
+
+Verify outputs using `inspect_file` or `pipeline-tools inspect`. Supply a relative `file` up to 100 MiB. File writes return a SHA-256 digest to compare with the inspection result. Inspection reports file size, type inferred from the filename, and available image, document or stream metadata. Set `preview` to true to send a JPEG thumbnail to the client, optionally selecting a PDF `page` starting at 1 or video `seconds` starting at 0. Previews can contain sensitive content. Media inspection needs ffprobe and frame previews need FFmpeg.
 
 Give agents a dedicated folder containing only files they may read and create. Returned text is visible to the client and may reach its model provider. Path checks do not provide OS sandboxing. Use trusted files and a restricted account. Avoid concurrently modifying directories during jobs. Large files, reverse video, complex expressions and archives can consume substantial memory or CPU.
 

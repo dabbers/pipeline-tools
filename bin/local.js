@@ -5,6 +5,7 @@ import mime from 'mime-types';
 import { z } from 'zod';
 import { executePipeline, getAllTools } from '../server/pipeline.js';
 import { detectType } from '../shared/engine.js';
+import { inspectBytes, checksum } from './inspect.js';
 import { parameters } from '../shared/components.js';
 
 export const schema = z.strictObject({
@@ -45,11 +46,26 @@ export async function listFiles(directory, {folder, offset=0, limit=50}) {
   return {files,next:offset+limit<entries.length ? offset+limit : null};
 }
 
-async function read(root, name) {
+export const inspectSchema = z.strictObject({
+  file:z.string().min(1).describe('Relative workspace file path'),
+  preview:z.boolean().optional().describe('Include a JPEG thumbnail, visible to the client. Default false.'),
+  page:z.number().int().positive().optional().describe('PDF page number, starting at 1'),
+  seconds:z.number().nonnegative().optional().describe('Video preview position in seconds')
+});
+
+export async function inspect(request,directory) {
+  const options=inspectSchema.parse(request);
+  const file=await read(await realpath(directory),options.file,100*1024*1024);
+  return inspectBytes(file,options);
+}
+
+async function read(root, name, limit=Infinity) {
   const target = await resolvePath(root,name);
   const handle = await open(target, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
   try {
-    if (!(await handle.stat()).isFile()) throw Error('Expected a regular file');
+    const stat=await handle.stat();
+    if (stat.size>limit) throw Error('Inspection limit is 100 MiB');
+    if (!stat.isFile()) throw Error('Expected a regular file');
     return { buffer: await handle.readFile(), originalname: path.basename(name), mimetype: mime.lookup(name) || 'application/octet-stream' };
   } finally {
     await handle.close();
@@ -112,5 +128,5 @@ export async function run(request,directory) {
     return { type, data };
   }
   await writeFile(path.join(root, output), data, { flag: 'wx', mode: 0o600 });
-  return { type, mimeType, output, bytes: Buffer.byteLength(data) };
+  return { type, mimeType, output, bytes: Buffer.byteLength(data), sha256:checksum(data) };
 }

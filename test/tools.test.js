@@ -8,7 +8,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { PDFDocument } from 'pdf-lib';
 import JSZip from 'jszip';
 import sharp from 'sharp';
-import { run, tools } from '../bin/local.js';
+import { inspect, run, tools } from '../bin/local.js';
 import { installed } from '../server/tools/media.js';
 import { execFileSync } from 'node:child_process';
 
@@ -51,6 +51,20 @@ test('MCP discovery and chained execution via stdio', async t => {
     ]});
     assert.match(JSON.parse(response.content[0].text).data,/MANZANA/);
   }
+  const report=await call('run_pipeline',{text:'Private text',steps:[{tool:'docs/markdown-pdf'}],output:'report.pdf'});
+  const summary=await call('inspect_file',{file:'report.pdf'});
+  const details=JSON.parse(summary.content[0].text);
+  assert.equal(summary.content.length,1);
+  assert.doesNotMatch(summary.content[0].text,/Private text/);
+  assert.equal(details.pages,1);
+  assert.equal(details.sha256,JSON.parse(report.content[0].text).sha256);
+  const preview=await call('inspect_file',{file:'report.pdf',preview:true});
+  assert.equal(preview.content[1].type,'image');
+  const jpeg=await sharp(Buffer.from(preview.content[1].data,'base64')).metadata();
+  assert.equal(jpeg.height,1024);
+  assert.equal(jpeg.format,'jpeg');
+  assert.ok((await call('inspect_file',{file:'report.pdf',page:2})).isError);
+  assert.ok((await call('inspect_file',{file:'..'})).isError);
   const list = await call('list_tools', { query: 'csv-json' });
   assert.match(list.content[0].text, /developer\/csv-json/);
   const result = await call('run_pipeline', {
@@ -72,6 +86,7 @@ test('local files stay inside the configured directory and originals survive', a
   if (process.platform !== 'win32') {
     await symlink(join(outside, 'data'), join(root, 'link'));
     await assert.rejects(run({ steps, files: ['link'] }, root), /Outside/);
+    await assert.rejects(inspect({file:'link'},root),/Outside/);
   }
   assert.equal((await run({ steps, files }, root)).data, 'HELLO');
 });
@@ -124,4 +139,23 @@ test('batch rename keeps original extensions and duplicate order', async t => {
   await assert.rejects(run(rename,root),e=>e.message.includes('Invalid output name'));
   const archive = await JSZip.loadAsync(await readFile(join(root, 'batch.zip')));
   assert.deepEqual(Object.keys(archive.files), ['batch-1.txt', 'batch-2.csv']);
+});
+
+test('inspection follows display orientation and reads selected video frame pixels', {
+  skip:!installed('ffmpeg') || !installed('ffprobe')
+},async t=>{
+  const dir=await workspace(t);
+  await sharp({create:{width:160,height:120,channels:3,background:'red'}})
+    .withMetadata({orientation:6}).jpeg().toFile(join(dir,'rotated.jpg'));
+  const rotated=await inspect({file:'rotated.jpg',preview:true},dir);
+  assert.deepEqual([rotated.width,rotated.height,rotated.preview.width,rotated.preview.height],[120,160,120,160]);
+  execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','color=red:size=160x120:duration=1',
+    '-f','lavfi','-i','color=blue:size=160x120:duration=1','-filter_complex',
+    '[0:v][1:v]concat=n=2:v=1:a=0','clip.mp4'],{cwd:dir});
+  const frame=await inspect({file:'clip.mp4',preview:true,seconds:1.4},dir);
+  assert.equal(frame.streams[0].width,160);
+  assert.equal(frame.seconds,2);
+  const pixels=await sharp(Buffer.from(frame.preview.data,'base64')).raw().toBuffer();
+  assert.ok(pixels[0]<10 && pixels[2]>240);
+  await assert.rejects(inspect({file:'clip.mp4',preview:true,seconds:10},dir),/No frame/);
 });

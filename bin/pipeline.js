@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { validate, run, tools } from './local.js';
+import { inspect, validate, run, tools } from './local.js';
 import { text } from 'node:stream/consumers';
 
 const [, , command, argument] = process.argv;
@@ -10,12 +10,14 @@ try {
     await serve(argument);
   } else if (command === 'list') {
     console.log(JSON.stringify(tools));
+  } else if (command === 'inspect') {
+    console.log(JSON.stringify(await inspect(JSON.parse(argument ?? await text(process.stdin)), process.cwd())));
   } else if (command === 'validate') {
     console.log(JSON.stringify(await validate(JSON.parse(argument ?? await text(process.stdin)), process.cwd())));
   } else if (command === 'run') {
     console.log(JSON.stringify(await run(JSON.parse(argument ?? await text(process.stdin)), process.cwd())));
   } else {
-    console.error('Usage: pipeline-tools list | validate [JSON] | run [JSON] | mcp DIRECTORY');
+    console.error('Usage: pipeline-tools list | inspect [JSON] | validate [JSON] | run [JSON] | mcp DIRECTORY');
     process.exitCode = 2;
   }
 } catch (error) {

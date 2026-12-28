@@ -256,8 +256,10 @@ final class PipelineModel {
 
     /// Keeps the open flow in step with edits; flows save themselves.
     private func syncCurrentFlow() {
-        guard let index = flows.firstIndex(where: { $0.id == currentFlowID }), flows[index].steps != steps else { return }
-        flows[index].steps = steps
+        guard let index = flows.firstIndex(where: { $0.id == currentFlowID }) else { return }
+        var saved = steps
+        for i in saved.indices where !saved[i].password.isEmpty { saved[i].password = "" }
+        if flows[index].steps != saved { flows[index].steps = saved }
     }
 
     private func saveFlows() {
@@ -422,6 +424,7 @@ final class PipelineModel {
     func run() {
         guard canRun else { return }
         let steps = steps
+        for i in self.steps.indices where !self.steps[i].password.isEmpty { self.steps[i].password = "" }
         let inputs = inputs
         progress = 0
         runTask = Task {

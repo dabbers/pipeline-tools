@@ -6,6 +6,7 @@ struct ParamSpec {
         case number(placeholder: String)
         case text(placeholder: String)
         case toggle
+        case password
     }
 
     let key: String
@@ -56,13 +57,15 @@ struct Step: Identifiable, Codable, Equatable {
     var id = UUID()
     var toolID: String
     var params: [String: String] = [:]
+    var password = ""
+    private enum CodingKeys: String, CodingKey { case id, toolID, params }
 
     var tool: Tool? { ToolRegistry.byID[toolID] }
     var generatesText: Bool { ["text.password", "text.uuid", "text.lorem"].contains(toolID) }
 
     subscript(key: String) -> String {
-        get { params[key] ?? tool?.params.first { $0.key == key }?.defaultValue ?? "" }
-        set { params[key] = newValue }
+        get { key == "password" ? password : params[key] ?? tool?.params.first { $0.key == key }?.defaultValue ?? "" }
+        set { if key == "password" { password = newValue } else { params[key] = newValue } }
     }
 
     func double(_ key: String) -> Double? { Double(self[key].trimmingCharacters(in: .whitespaces)) }
@@ -73,6 +76,7 @@ struct Step: Identifiable, Codable, Equatable {
     var pipeText: String {
         guard let tool else { return toolID }
         let values = tool.params.compactMap { spec -> String? in
+            if case .password = spec.kind { return nil }
             let value = self[spec.key]
             if case .toggle = spec.kind { return value == "true" ? spec.key : nil }
             return value.isEmpty ? nil : (value.contains(" ") ? "\"\(value)\"" : value)
@@ -344,6 +348,10 @@ enum ToolRegistry {
              symbol: "crop", in: [.pdf], out: .pdf, region + [text("pages", "Pages", hint: "all, or 1-3,5")]),
         Tool(.pdf, "searchable", "Read scanned pages with Vision and add an invisible text layer",
              symbol: "doc.text.viewfinder", in: [.pdf], out: .pdf),
+        Tool(.pdf, "add-password", "Protect a PDF with AES-256. The password isn’t saved in the flow.",
+             symbol: "lock", in: [.pdf], out: .pdf, [ParamSpec(key: "password", label: "New password", kind: .password)]),
+        Tool(.pdf, "remove-password", "Unlock a PDF using its current password. The password isn’t saved in the flow.",
+             symbol: "lock.open", in: [.pdf], out: .pdf, [ParamSpec(key: "password", label: "Password", kind: .password)]),
         Tool(.pdf, "form-fields", "List PDF field names, types and choices", symbol: "list.bullet.rectangle",
              in: [.pdf], out: .text),
         Tool(.pdf, "add-field", "Place an editable text field or checkbox on a page",

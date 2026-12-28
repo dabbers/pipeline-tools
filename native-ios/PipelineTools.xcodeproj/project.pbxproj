@@ -43,6 +43,7 @@
 		F05C04C69BB5B6DEA57E5243 /* VideoInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6EA263027C8DB118B6E3B804 /* VideoInfo.swift */; };
 		F8816D3FE9EE7E486715901B /* LanguageTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A27C52AF7E25B2A5D39746D /* LanguageTools.swift */; };
 		FD088C4B2A4CF835A9146653 /* SharedInbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9FC0F1E86BA21938B335F881 /* SharedInbox.swift */; };
+		FD4FB1DF41856D9C74F6B782 /* PasswordPDF.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE9237114D3BBF7E5F6239CD /* PasswordPDF.swift */; };
 		FF11FFBA15BC380F20D26D2A /* SharedInbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9FC0F1E86BA21938B335F881 /* SharedInbox.swift */; };
 /* End PBXBuildFile section */
 
@@ -105,6 +106,7 @@
 		CFE07DDE819FD80F5BA5D58F /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		E087749E330D9CA05D8CE5A1 /* PipelineTools.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = PipelineTools.entitlements; sourceTree = "<group>"; };
 		E148F6BBD20E59DA8FCBFE03 /* AudioTools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioTools.swift; sourceTree = "<group>"; };
+		EE9237114D3BBF7E5F6239CD /* PasswordPDF.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasswordPDF.swift; sourceTree = "<group>"; };
 		F1D141A1828CCC24F9D945B6 /* SpeechTools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechTools.swift; sourceTree = "<group>"; };
 		F3B4F20CCA64B1C18BB80973 /* PipelineModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PipelineModel.swift; sourceTree = "<group>"; };
 		F405EABB4DE2991662C55D51 /* OutputSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutputSection.swift; sourceTree = "<group>"; };
@@ -121,6 +123,7 @@
 				B837D0E11F8A41797EA76F6A /* FileTools.swift */,
 				70B0279E91EDA00B89D81DEC /* ImageTools.swift */,
 				8A27C52AF7E25B2A5D39746D /* LanguageTools.swift */,
+				EE9237114D3BBF7E5F6239CD /* PasswordPDF.swift */,
 				63D5607E0D2FFA8892445F40 /* PDFTools.swift */,
 				7A3350D1EEA3D76F01A04B76 /* SharedAction.swift */,
 				F1D141A1828CCC24F9D945B6 /* SpeechTools.swift */,
@@ -341,6 +344,8 @@
 			inputFileListPaths = (
 			);
 			inputPaths = (
+				"$(SRCROOT)/../apps/ios-password.js",
+				"$(SRCROOT)/../shared/password.js",
 				"$(SRCROOT)/../apps/native-actions.js",
 				"$(SRCROOT)/../shared/forms.js",
 				"$(SRCROOT)/../shared/developer.js",
@@ -353,11 +358,12 @@
 			outputFileListPaths = (
 			);
 			outputPaths = (
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/ios-password.js",
 				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/native-actions.js",
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "set -eu\ncd \"$SRCROOT/..\"\nif [ ! -x node_modules/esbuild/bin/esbuild ]; then\n  echo \"error: Run npm ci at the Pipeline Tools repository root first\"\n  exit 1\nfi\nnode_modules/esbuild/bin/esbuild apps/native-actions.js --bundle --minify --target=safari17 --outfile=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/native-actions.js\"\n";
+			shellScript = "set -eu\ncd \"$SRCROOT/..\"\nif [ ! -x node_modules/esbuild/bin/esbuild ]; then\n  echo \"error: Run npm ci at the Pipeline Tools repository root first\"\n  exit 1\nfi\nnode_modules/esbuild/bin/esbuild apps/native-actions.js --bundle --minify --target=safari17 --outfile=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/native-actions.js\"\nnode_modules/esbuild/bin/esbuild apps/ios-password.js --bundle --minify --target=safari17 --external:path --external:fs --external:crypto --loader:.wasm=binary --outfile=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/ios-password.js\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
@@ -390,6 +396,7 @@
 				F8816D3FE9EE7E486715901B /* LanguageTools.swift in Sources */,
 				7BA6774399F7FEF9EBA2965B /* OutputSection.swift in Sources */,
 				EEBB5B60CEA9C30E0053C50E /* PDFTools.swift in Sources */,
+				FD4FB1DF41856D9C74F6B782 /* PasswordPDF.swift in Sources */,
 				3CD129EBAFE154D47EC031C7 /* PipeValue.swift in Sources */,
 				D67AEFBB7725E25C76ED8F21 /* PipelineError.swift in Sources */,
 				9EA0A6D58ABA71B138AD0529 /* PipelineModel.swift in Sources */,

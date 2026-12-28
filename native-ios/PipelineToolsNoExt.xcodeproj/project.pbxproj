@@ -36,6 +36,7 @@
 		D18B01102C59379E4F844499 /* PipelineRunner.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8A160E38D5E8BA57659DB6D /* PipelineRunner.swift */; };
 		D26D868EBE7313F1456652CE /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08A999C522C9ED8DEFA44310 /* HomeView.swift */; };
 		D49994D5D5E72518A05630C5 /* PipelineError.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA591480902195ED83E18044 /* PipelineError.swift */; };
+		DA8540CD502842444B4A8586 /* PasswordPDF.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4FE9B07CB005ED05273249E7 /* PasswordPDF.swift */; };
 		E2291D2CD71AB679267B3EEC /* InputSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = C89DF9F30AD6932915C1B832 /* InputSection.swift */; };
 		EA4E00140A906C7D2D8E1452 /* AudioTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = 831F2115D84D56A0F5F48CA0 /* AudioTools.swift */; };
 		EA6A405CF221672CAB489FFC /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 586D840FE2ABA6E9D5411E1B /* ContentView.swift */; };
@@ -56,6 +57,7 @@
 		389DB3C41083377E0BC5DA08 /* OutputSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutputSection.swift; sourceTree = "<group>"; };
 		408E9F254E44D2E973E566F5 /* TextTools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextTools.swift; sourceTree = "<group>"; };
 		431CDC1EA6B406D0F79BEEE1 /* CameraInput.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraInput.swift; sourceTree = "<group>"; };
+		4FE9B07CB005ED05273249E7 /* PasswordPDF.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasswordPDF.swift; sourceTree = "<group>"; };
 		586D840FE2ABA6E9D5411E1B /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		5B71233E06F25B9A2D21154E /* SharedInbox.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedInbox.swift; sourceTree = "<group>"; };
 		5D7B33B234AA94CCF409833F /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
@@ -112,6 +114,7 @@
 				F09DD42C225000ED809EE939 /* FileTools.swift */,
 				377E2A561CA3DA7B54D60C90 /* ImageTools.swift */,
 				6C77D91615302AE9F6EBDE9B /* LanguageTools.swift */,
+				4FE9B07CB005ED05273249E7 /* PasswordPDF.swift */,
 				2388146596B33D362C07E39A /* PDFTools.swift */,
 				0436DD4AD6AA963125CCC21F /* SharedAction.swift */,
 				912A4236C6C7B2B5E0523971 /* SpeechTools.swift */,
@@ -273,6 +276,8 @@
 			inputFileListPaths = (
 			);
 			inputPaths = (
+				"$(SRCROOT)/../apps/ios-password.js",
+				"$(SRCROOT)/../shared/password.js",
 				"$(SRCROOT)/../apps/native-actions.js",
 				"$(SRCROOT)/../shared/forms.js",
 				"$(SRCROOT)/../shared/developer.js",
@@ -285,11 +290,12 @@
 			outputFileListPaths = (
 			);
 			outputPaths = (
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/ios-password.js",
 				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/native-actions.js",
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "set -eu\ncd \"$SRCROOT/..\"\nif [ ! -x node_modules/esbuild/bin/esbuild ]; then\n  echo \"error: Run npm ci at the Pipeline Tools repository root first\"\n  exit 1\nfi\nnode_modules/esbuild/bin/esbuild apps/native-actions.js --bundle --minify --target=safari17 --outfile=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/native-actions.js\"\n";
+			shellScript = "set -eu\ncd \"$SRCROOT/..\"\nif [ ! -x node_modules/esbuild/bin/esbuild ]; then\n  echo \"error: Run npm ci at the Pipeline Tools repository root first\"\n  exit 1\nfi\nnode_modules/esbuild/bin/esbuild apps/native-actions.js --bundle --minify --target=safari17 --outfile=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/native-actions.js\"\nnode_modules/esbuild/bin/esbuild apps/ios-password.js --bundle --minify --target=safari17 --external:path --external:fs --external:crypto --loader:.wasm=binary --outfile=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/ios-password.js\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
@@ -312,6 +318,7 @@
 				C5AD96982573AA9615CFE5EE /* LanguageTools.swift in Sources */,
 				309A387634E6CF9654071F84 /* OutputSection.swift in Sources */,
 				6C74BB0312358632407D3BB5 /* PDFTools.swift in Sources */,
+				DA8540CD502842444B4A8586 /* PasswordPDF.swift in Sources */,
 				C8B6D3A837209B54DF794A75 /* PipeValue.swift in Sources */,
 				D49994D5D5E72518A05630C5 /* PipelineError.swift in Sources */,
 				73DD6604E9674EEFD6D31DAD /* PipelineModel.swift in Sources */,

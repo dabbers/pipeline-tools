@@ -38,6 +38,8 @@ const cases = [
   'scan | sheet.png | image.scan-page mode=grayscale',
   'photo | input.png | image.resize width=120 > image.grayscale',
   'document | text:First,text:Second | pdf.create',
+  'locked | @document | pdf.add-password password=local-fixture',
+  'unlocked | @locked | pdf.remove-password password=local-fixture',
   'form | @document | pdf.add-field name=Person;top=100;left=40;width=200;height=26 > pdf.add-field kind=checkbox;name=Ready;top=150;left=40;width=24;height=24',
   'fields | @form | pdf.form-fields',
   'filled | @form | pdf.fill name=Person;value=Taylor > pdf.fill kind=checkbox;name=Ready;value=yes',
@@ -86,6 +88,8 @@ for (let i=0;i<180;i++) {
 }
 const log=readFileSync(result,'utf8');
 console.log(log.split('\n').filter(line=>!line.startsWith(' ')).join('\n'));
+assert.match(log,/PASS rejected wrong PDF password/);
+assert.doesNotMatch(log,/local-fixture/);
 assert.match(log,/PASS screen import and discard/);
 assert.match(log,/DONE/);
 assert.doesNotMatch(log,/^(FAIL|CHECK|BAD LINE)/m);
@@ -126,6 +130,9 @@ for (const photo of files('sequence')) {
   assert.equal(meta.format,'jpeg');
 }
 assert.notDeepEqual(readFileSync(files('sequence')[0]),readFileSync(files('sequence')[2]));
+await assert.rejects(PDFDocument.load(bytes('locked')),/encrypted/i);
+assert.match(bytes('locked').toString('latin1'),/\/AESV3/);
+assert.match(await extract(bytes('unlocked')),/First[\s\S]*Second/);
 assert.deepEqual(JSON.parse(bytes('fields')).map(({name,kind})=>[name,kind]),[['Person','text'],['Ready','checkbox']]);
 const filled=(await PDFDocument.load(bytes('filled'))).getForm();
 assert.equal(filled.getTextField('Person').getText(),'Taylor');

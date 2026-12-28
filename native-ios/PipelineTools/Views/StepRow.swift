@@ -75,6 +75,21 @@ private struct ParamToken: View {
                 token(value, active: true)
             }
             .accessibilityLabel("\(spec.label): \(value)")
+        case .password:
+            Button {
+                draft = ""
+                editing = true
+            } label: {
+                token(value.isEmpty ? spec.label : "••••••", active: !value.isEmpty)
+            }
+            .buttonStyle(.borderless)
+            .alert(spec.label, isPresented: $editing) {
+                SecureField("Password", text: $draft)
+                Button("Done") { value = draft; draft = "" }
+                Button("Cancel", role: .cancel) { draft = "" }
+            } message: {
+                Text("Only for this run. The password won’t be saved.")
+            }
         case .toggle:
             Button {
                 value = value == "true" ? "false" : "true"

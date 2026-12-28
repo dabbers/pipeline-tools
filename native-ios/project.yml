@@ -29,7 +29,10 @@ targets:
             exit 1
           fi
           node_modules/esbuild/bin/esbuild apps/native-actions.js --bundle --minify --target=safari17 --outfile="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/native-actions.js"
+          node_modules/esbuild/bin/esbuild apps/ios-password.js --bundle --minify --target=safari17 --external:path --external:fs --external:crypto --loader:.wasm=binary --outfile="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/ios-password.js"
         inputFiles:
+          - $(SRCROOT)/../apps/ios-password.js
+          - $(SRCROOT)/../shared/password.js
           - $(SRCROOT)/../apps/native-actions.js
           - $(SRCROOT)/../shared/forms.js
           - $(SRCROOT)/../shared/developer.js
@@ -38,6 +41,7 @@ targets:
           - $(SRCROOT)/../package-lock.json
           - $(SRCROOT)/../node_modules
         outputFiles:
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/ios-password.js
           - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/native-actions.js
     dependencies:
       - target: ShareExtension

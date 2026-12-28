@@ -7,9 +7,11 @@ A SwiftUI app that runs pipelines entirely on device, separate from the Capacito
 - Saved flows, runnable from the app, the share sheet, or Shortcuts (the **Run Flow** action), and a flow can hand its result to a shortcut when it finishes.
 - Each step's input is checked against the previous step's output before running, and each step's actual output is checked during the run.
 
+Password-protected PDF actions need a password entered in Edit each time. Passwords are omitted from saved steps, summaries and the share extension. Those steps require the interactive editor. Other action parameters are saved.
+
 ## Build
 
-Run `npm ci` from the repository root before building with Xcode 27. Both projects bundle the shared local PDF form writer and developer actions with esbuild. The app runs on iOS 17 or later. The Xcode projects are generated with [XcodeGen](https://github.com/yonaskolb/XcodeGen):
+Run `npm ci` from the repository root before building with Xcode 27. Both projects bundle the shared local PDF form writer, qpdf and developer actions with esbuild. The app runs on iOS 17 or later. The Xcode projects are generated with [XcodeGen](https://github.com/yonaskolb/XcodeGen):
 
 ```sh
 xcodegen generate --spec project.yml        # app + share extension (needs an app group)

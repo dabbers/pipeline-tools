@@ -64,6 +64,24 @@ enum SelfTest {
                 return step
             }
 
+            for step in steps where !step.password.isEmpty {
+                let saved = try? JSONEncoder().encode(step)
+                if saved?.range(of: Data(step.password.utf8)) != nil || step.pipeText.contains(step.password) ||
+                    saved.flatMap({ try? JSONDecoder().decode(Step.self, from: $0) })?.password != "" {
+                    report("FAIL \(name) :: password included in saved step or preview")
+                }
+                if step.toolID == "pdf.remove-password", let pdf = inputs.first {
+                    var wrong = step
+                    wrong.password += "-wrong"
+                    do {
+                        _ = try await PasswordPDF.run(wrong, on: pdf)
+                        report("FAIL \(name) :: accepted incorrect password")
+                    } catch {
+                        report("PASS rejected wrong PDF password and excluded password from saved action")
+                    }
+                }
+            }
+
             let issues = PipelineRunner.check(steps: steps, input: Set(inputs.map(\.type))).issues
             if !issues.isEmpty {
                 report("CHECK \(name) :: \(issues.values.joined(separator: " / "))")

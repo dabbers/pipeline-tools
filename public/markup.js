@@ -49,7 +49,7 @@ async function markup(file,pdf,redact,marks,place=false) {
   color.value=pdf?'#142e6a':'#ed3030';
   size.value=pdf?2:5;
   color.hidden=size.hidden=redact;
-  dialog.querySelector('p').textContent=place?'Drag a box for the new field. A new box replaces the previous one.':redact?'Drag boxes over sensitive areas. Review the exported file before sharing.':'Draw with a finger, stylus or mouse.';
+  dialog.querySelector('p').textContent=place && !pdf?'Drag over the part of the screen to capture. Apply to start.':place?'Drag a box for the new field. A new box replaces the previous one.':redact?'Drag boxes over sensitive areas. Review the exported file before sharing.':'Draw with a finger, stylus or mouse.';
   const background=document.createElement('canvas');
   const bg=background.getContext('2d');
   let library,doc,width,height,count=1,page=1,pending,anchor,pointer;

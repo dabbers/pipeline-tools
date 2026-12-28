@@ -66,33 +66,86 @@ function installWorkbench(app) {
     app.renderPipeline();
   };
   const stopTracks = stream => stream.getTracks().forEach(t=>t.stop());
-  let recording;
-  async function record(button,screen,camera=false) {
+  let recording,requesting=false;
+  async function screenPreview(stream,select) {
+    const video=document.createElement('video');
+    video.srcObject=stream;
+    video.muted=true;
+    video.playsInline=true;
+    await video.play();
+    const canvas=document.createElement('canvas');
+    const width=canvas.width=video.videoWidth;
+    const height=canvas.height=video.videoHeight;
+    if (!width || !height || width*height>32000000) throw Error('Choose a display or window up to 32 megapixels');
+    const ctx=canvas.getContext('2d');
+    ctx.drawImage(video,0,0);
+    const snapshot=await new Promise(resolve=>canvas.toBlob(resolve));
+    if (!snapshot) throw Error('Could not read screen pixels');
+    if (!select) return {snapshot};
+    const areas=await markup(snapshot,false,true,[],true);
+    if (!areas) return null;
+    if (!stream.getVideoTracks()[0]?.enabled || stream.getVideoTracks()[0].readyState==='ended') return null;
+    const {left,top,width:w,height:h}=areas[0];
+    canvas.width=w;
+    canvas.height=h;
+    const draw=()=>ctx.drawImage(video,left,top,w,h,0,0,w,h);
+    draw();
+    return {canvas,draw,video,width,height};
+  }
+
+  async function record(button,screen,camera=false,area=false) {
     if (recording) {
-      if (button===recording.button) recording.recorder.stop();
-      else throw Error('Stop the current recording first');
+      if (button!==recording.button) throw Error('Stop the current recording first');
+      if (recording.recorder.state!=='inactive') recording.recorder.stop();
       return;
     }
-    const stream = screen ? await navigator.mediaDevices.getDisplayMedia({video:true,audio:true}) :
-      await navigator.mediaDevices.getUserMedia({audio:true,video:camera});
+    if (requesting) return;
+    requesting=true;
+    let stream,cropped,timer;
     const label=[...button.childNodes];
+    const cleanup=()=>{
+      clearInterval(timer);
+      if (stream) stopTracks(stream);
+      if (cropped) stopTracks(cropped);
+      button.replaceChildren(...label);
+    };
     try {
-      const recorder=new MediaRecorder(stream);
+      stream=screen ? await navigator.mediaDevices.getDisplayMedia({video:true,audio:true}) :
+        await navigator.mediaDevices.getUserMedia({audio:true,video:camera});
+      const crop=area?await screenPreview(stream,true):null;
+      if (area && !crop) {cleanup();return;}
+      if (crop) {
+        // Only the selected canvas goes to MediaRecorder. Stop if the source
+        // changes size so a new region cannot silently enter the recording.
+        cropped=crop.canvas.captureStream(30);
+        for (const track of stream.getAudioTracks()) cropped.addTrack(track);
+      }
+      const recorder=new MediaRecorder(cropped??stream);
       const chunks=[];
-      recorder.ondataavailable=e=>chunks.push(e.data);
+      let bytes=0;
+      const stop=()=>{if(recorder.state!=='inactive') recorder.stop();};
+      recorder.ondataavailable=e=>{
+        chunks.push(e.data);
+        bytes+=e.data.size;
+        if (bytes>=490*1024*1024) stop();
+      };
       recorder.onstop=()=>{
-        stopTracks(stream);
+        cleanup();
         recording=null;
-        button.replaceChildren(...label);
         const type=recorder.mimeType.split(';')[0] || (screen||camera?'video/webm':'audio/webm');
         const extension=type.endsWith('mp4') ? (screen||camera?'mp4':'m4a') : 'webm';
-        if (chunks.length) use(new File(chunks, (camera?'camera.':screen?'screen.':'voice.')+extension,{type}));
+        if (bytes) use(new File(chunks, (camera?'camera.':area?'area.':screen?'screen.':'voice.')+extension,{type}));
       };
-      stream.getTracks()[0].onended=()=>{if(recorder.state!=='inactive') recorder.stop();};
+      (stream.getVideoTracks()[0]??stream.getAudioTracks()[0]).onended=stop;
       recorder.start(1000);
+      if (crop) timer=setInterval(()=>{
+        if (crop.video.videoWidth!==crop.width || crop.video.videoHeight!==crop.height) {stop();return;}
+        crop.draw();
+      },1000/30);
       recording={button,recorder};
       button.textContent='■ Stop recording';
-    } catch(err) {stopTracks(stream);throw err;}
+    } catch(err) {cleanup();throw err;}
+    finally {requesting=false;}
   }
 
   if (!window.localTools && navigator.mediaDevices?.getUserMedia && window.MediaRecorder) {
@@ -100,19 +153,13 @@ function installWorkbench(app) {
     button.onclick=()=>record(button,false,true).catch(error=>{status.textContent=error.message;});
   }
   if (navigator.mediaDevices?.getDisplayMedia) {
-    const screenshot=async(ocr)=>{
+    const screenshot=async(ocr,area=false)=>{
       const stream=await navigator.mediaDevices.getDisplayMedia({video:true});
       try {
-        const video=document.createElement('video');
-        video.srcObject=stream;
-        video.muted=true;
-        await video.play();
-        await new Promise(resolve=>video.requestVideoFrameCallback(resolve));
-        const canvas=document.createElement('canvas');
-        canvas.width=video.videoWidth;
-        canvas.height=video.videoHeight;
-        canvas.getContext('2d').drawImage(video,0,0);
-        const blob=await new Promise(resolve=>canvas.toBlob(resolve));
+        const selection=await screenPreview(stream,area);
+        if (!selection) return;
+        const blob=selection.snapshot??await new Promise(resolve=>selection.canvas.toBlob(resolve));
+        if (!blob) throw Error('Could not capture this region');
         if (ocr) {
           if (app.pipeline.steps.length || app.inputFiles.size) throw Error('Start a new pipeline before capturing text');
           app.addStep('image',app.tools.image.find(t=>t.name==='ocr'));
@@ -121,6 +168,9 @@ function installWorkbench(app) {
       } finally { stopTracks(stream); }
     };
     add('Screenshot',()=>screenshot(false));
+    add('Screenshot area',()=>screenshot(false,true));
+    if (window.MediaRecorder && HTMLCanvasElement.prototype.captureStream)
+      add('Record area',button=>record(button,true,false,true));
     if (app.tools.image?.some(t=>t.name==='ocr')) add('Capture text',()=>screenshot(true));
     if (window.MediaRecorder) add('Record screen',button=>record(button,true));
   }

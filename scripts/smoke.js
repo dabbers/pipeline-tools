@@ -1,3 +1,4 @@
+import { checkScreen } from './screen-check.js';
 import JSZip from 'jszip';
 import sharp from 'sharp';
 import { PDFDocument } from 'pdf-lib';
@@ -167,6 +168,7 @@ try {
     assert.ok(Math.abs(field.acroField.getWidgets()[0].getRectangle().x-30)<3);
     console.log('Flat PDF field placement and value passed');
     await page.close();
+    await checkScreen(browser,'http://127.0.0.1:'+host.address().port);
   }
 } finally {
   await browser?.close();

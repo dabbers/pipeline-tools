@@ -17,6 +17,7 @@ targets:
     platform: iOS
     sources:
       - PipelineTools
+      - ../ios/App/App/AppleImage.swift
       - Shared
     dependencies:
       - target: ShareExtension

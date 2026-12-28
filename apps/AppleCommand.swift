@@ -30,7 +30,8 @@ struct AppleCommand {
 
     static func process(_ action: String) async throws -> Data {
         let input = URL(fileURLWithPath: "source0")
-        if ["ocr", "blur-faces", "remove-background"].contains(action) {
+        if ["ocr", "blur-faces", "pixelate-faces", "block-faces", "scan-page", "scan-gray",
+            "remove-background", "background-white", "background-black"].contains(action) {
             return try VisionTools.process(action, data: Data(contentsOf: input))
         }
         let params = try JSONDecoder().decode([String:String].self, from: Data(contentsOf: URL(fileURLWithPath: "params.json")))

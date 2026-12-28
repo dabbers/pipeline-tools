@@ -11,6 +11,7 @@
 		1828CCB01D6D2C190259BA93 /* AudioRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE263C0C2A0C07EB11BEE704 /* AudioRecorder.swift */; };
 		217A7812D23DBAA589741508 /* ScreenRecording.swift in Sources */ = {isa = PBXBuildFile; fileRef = 217A7812D23DBAA589741509 /* ScreenRecording.swift */; };
 		1896216B89B0442A6D53A7AF /* VisionTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30DA11E5FE3EB19D6CF0AF44 /* VisionTools.swift */; };
+		217A7812D23DBAA58974150A /* AppleImage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 217A7812D23DBAA58974150B /* AppleImage.swift */; };
 		315C744B0B6A1AB5F5CECCE5 /* Tool.swift in Sources */ = {isa = PBXBuildFile; fileRef = 94BBFF5658E1A4234652F8C5 /* Tool.swift */; };
 		36E3ECC54F3740EAA6027B7F /* FlowIndex.swift in Sources */ = {isa = PBXBuildFile; fileRef = B5C70430CAF4B2BB83131762 /* FlowIndex.swift */; };
 		378F8C5956ECDBAD71CDEDC6 /* TextTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58C0BF993E781F2E1A588A87 /* TextTools.swift */; };
@@ -73,6 +74,7 @@
 		1A4BC906661729C8E70DB89B /* TranscodePlan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranscodePlan.swift; sourceTree = "<group>"; };
 		2412FA916C79D3377AFA670D /* VideoTools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoTools.swift; sourceTree = "<group>"; };
 		30DA11E5FE3EB19D6CF0AF44 /* VisionTools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VisionTools.swift; sourceTree = "<group>"; };
+		217A7812D23DBAA58974150B /* AppleImage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../ios/App/App/AppleImage.swift; sourceTree = SOURCE_ROOT; };
 		32BA0CF15BB265DEE62C02BC /* PipelineRunner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PipelineRunner.swift; sourceTree = "<group>"; };
 		3B2D631375AD245F0894D593 /* ShareViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
 		3BB10405EFA511BD3931F84C /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
@@ -122,6 +124,7 @@
 				58C0BF993E781F2E1A588A87 /* TextTools.swift */,
 				2412FA916C79D3377AFA670D /* VideoTools.swift */,
 				30DA11E5FE3EB19D6CF0AF44 /* VisionTools.swift */,
+				217A7812D23DBAA58974150B /* AppleImage.swift */,
 			);
 			path = Tools;
 			sourceTree = "<group>";
@@ -361,6 +364,7 @@
 				6E7B1773D8DBDD32428B7233 /* VideoTools.swift in Sources */,
 				A8DB75EFD325F507EA28FFBA /* VideoTranscoder.swift in Sources */,
 				1896216B89B0442A6D53A7AF /* VisionTools.swift in Sources */,
+				217A7812D23DBAA58974150A /* AppleImage.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

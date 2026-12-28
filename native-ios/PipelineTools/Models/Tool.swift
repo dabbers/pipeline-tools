@@ -289,6 +289,8 @@ enum ToolRegistry {
                 choice("ratio", "Ratio", ratios, "1:1"),
                 choice("background", "Borders", ["white", "black", "blur", "transparent"]),
              ]),
+        Tool(.image, "scan-page", "Find and straighten a page in a photo", symbol: "doc.viewfinder",
+             in: [.image], out: .image, [choice("mode", "Mode", ["color", "grayscale"])]),
         Tool(.image, "remove-background", "Cut out the subject", symbol: "person.and.background.dotted",
              in: [.image], out: .image, [
                 choice("background", "Background", ["transparent", "white", "black"]),

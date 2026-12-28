@@ -350,3 +350,26 @@ test('read independent EAN-13 bars in two orientations and decode generated 2D l
     assert.deepEqual(JSON.parse(result.data),[{format,text:'BOX-12345'}]);
   }
 });
+
+test('Vision straightens a trapezoidal page and OCR reads its corrected contents',
+  {skip:!getAllTools().image.some(t=>t.name==='scan-page')},async()=>{
+    const {pagePhoto,assertPage}=await import('../scripts/page-fixture.js');
+    const photo={mimeType:'image/png',data:await pagePhoto()};
+    const corrected=await step('image/scan-page',photo,{mode:'grayscale'});
+    await assertPage(corrected.data);
+    assert.match((await step('image/vision-ocr',corrected)).data,/HELLO/i);
+  });
+
+test('Apple foreground masking preserves subjects and composites white and black backgrounds',
+  {skip:!appleModels},async()=>{
+    const {readFile}=await import('node:fs/promises');
+    const photo={mimeType:'image/heic',data:await readFile('/Library/User Pictures/Animals/Parrot.heic')};
+    const render=async background=>sharp((await step('image/remove-background',photo,{background})).data).ensureAlpha().raw().toBuffer();
+    const alpha=await render('transparent');
+    const outside=alpha.findIndex((v,i)=>i%4===3 && v===0)-3;
+    assert.ok(outside>=0 && alpha.some((v,i)=>i%4===3 && v===255));
+    for(const [bg,level] of [['white',255],['black',0]]) {
+      const pixels=await render(bg);
+      assert.deepEqual([...pixels.slice(outside,outside+4)],[level,level,level,255]);
+    }
+  });

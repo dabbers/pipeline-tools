@@ -63,6 +63,13 @@ class PipelineController: CAPBridgeViewController {
     const image=new File([await new Promise(resolve=>canvas.toBlob(resolve))],'text.png',{type:'image/png'});
     await check('color',image,[['image/redact',{x:0,y:0,width:15,height:15}],['image/color',{x:3,y:3}]]);
     await check('vision',image,[['image/vision-ocr']]);
+    canvas.width=960;canvas.height=800;
+    ctx.fillStyle='#143762';ctx.fillRect(0,0,960,800);
+    ctx.beginPath();ctx.moveTo(214,78);ctx.lineTo(747,103);ctx.lineTo(819,728);ctx.lineTo(137,687);
+    ctx.fillStyle='white';ctx.fill();
+    ctx.fillStyle='black';ctx.font='bold 90px Helvetica';ctx.fillText('HELLO',280,274);
+    const photo=new File([await new Promise(resolve=>canvas.toBlob(resolve))],'page.png',{type:'image/png'});
+    await check('scan',photo,[['image/scan-page',{mode:'grayscale'}],['image/vision-ocr']]);
     const gif=await check('gif',image,[['image/gif']]);
     if (gif) {
       const url=URL.createObjectURL(asFile(gif,'test.gif','image/gif'));

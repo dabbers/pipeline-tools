@@ -18,6 +18,12 @@ enum ImageTools {
         var image: CGImage
 
         switch step.toolID {
+        case "image.scan-page":
+            let input = CIImage(cgImage: try upright(source, size: size))
+            let page = try AppleImage.scan(input, grayscale: step["mode"] == "grayscale")
+            let output = Temp.url(ext: "png")
+            try encode(render(page, from: page.extent), format: "png", quality: 1).write(to: output, options: .atomic)
+            return .file(output, type: .image)
         case "image.redact":
             let area = try redactionArea(step, in: size)
             image = try draw(size: size) { context in
@@ -147,8 +153,7 @@ enum ImageTools {
         case "image.blur-faces":
             let pixels = try upright(source, size: size)
             let faces = try VisionTools.faces(in: pixels)
-            // Nothing to hide: the image goes on exactly as it came.
-            guard !faces.isEmpty else { return .file(try Temp.link(url), type: .image) }
+            guard !faces.isEmpty else { throw PipelineError.failed("No faces detected. Check the image manually.") }
             image = try hideFaces(pixels, faces, style: step["style"])
 
         case "image.watermark":
@@ -329,21 +334,10 @@ enum ImageTools {
 
     private static func hideFaces(_ image: CGImage, _ faces: [CGRect], style: String) throws -> CGImage {
         let input = CIImage(cgImage: image)
-        var output = input
-        for face in faces {
-            // A little wider than the detected box, in Core Image's bottom-left coordinates.
-            let grown = face.insetBy(dx: -face.width * 0.15, dy: -face.height * 0.2)
-            let rect = CGRect(x: grown.minX, y: input.extent.height - grown.maxY, width: grown.width, height: grown.height)
-                .intersection(input.extent)
-            let cover: CIImage = switch style {
-            case "block": CIImage(color: .black)
-            case "blur": input.clampedToExtent().applyingFilter("CIGaussianBlur", parameters: [kCIInputRadiusKey: max(12, face.width / 4)])
-            default: input.clampedToExtent().applyingFilter("CIPixellate", parameters: [
-                kCIInputScaleKey: max(10, face.width / 6), kCIInputCenterKey: CIVector(x: rect.midX, y: rect.midY),
-            ])
-            }
-            output = cover.cropped(to: rect).composited(over: output)
+        let boxes = faces.map { face in
+            CGRect(x: face.minX, y: input.extent.height - face.maxY, width: face.width, height: face.height)
         }
+        let output = AppleImage.mask(input, faces: boxes, style: style)
         return try render(output, from: input.extent)
     }
 

@@ -87,6 +87,8 @@ Use `files/list-zip` and `files/unzip` for ZIP, RAR or 7z. Supply the exact entr
 
 ## Local integrations
 
+Use `image/scan-page` on Apple hosts to detect a page in a photo. Include four visible corners against a contrasting background and review the result. Choose `mode` of `color` or `grayscale`. The Apple `image/blur-faces` action supports `style` of `blur`, `pixelate` or `block`. Check every face before sharing.
+
 Restart the host or MCP server after changing configuration. For macOS apps launched outside a shell, configure the environment of the launching process.
 
 | Feature | Requirements |

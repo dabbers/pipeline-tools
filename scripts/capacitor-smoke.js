@@ -29,5 +29,6 @@ assert.ok(results.white>235);
 assert.equal(results.pdf,'Local Δ');
 assert.equal(results.color,'#000000');
 assert.match(results.vision,/HELLO/i);
+assert.match(results.scan,/HELLO/i);
 assert.match(results.gif,/^R0lGOD/);
 console.log('Capacitor iOS WebKit and Vision fixtures passed');

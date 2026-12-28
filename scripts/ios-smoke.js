@@ -1,3 +1,4 @@
+import { pagePhoto, assertPage } from './page-fixture.js';
 import { extract, raster } from '../shared/documents.js';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync, readFileSync, readdirSync, existsSync } from 'node:fs';
@@ -22,6 +23,7 @@ const cases = [
   'text | text:hello | text.uppercase > text.reverse',
   'qr | text:pipeline-test | text.qr-code',
   'decode | @qr | image.scan-code',
+  'scan | sheet.png | image.scan-page mode=grayscale',
   'photo | input.png | image.resize width=120 > image.grayscale',
   'document | text:First,text:Second | pdf.create',
   'number | @document | pdf.page-numbers start=27 > pdf.watermark text=Draft',
@@ -38,6 +40,7 @@ const cases = [
   'hevc | clip.mp4 | video.compress quality=high;codec=hevc > video.resize preset=480p',
   'shrink | clip.mp4 | video.compress quality=high;codec=h264 > video.resize preset=480p',
 ];
+writeFileSync(join(dir,'sheet.png'),await pagePhoto());
 writeFileSync(join(dir,'cases'),cases.join('\n'));
 await sharp({create:{width:240,height:160,channels:3,background:'red'}}).png().toFile(join(dir,'input.png'));
 execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','testsrc2=size=960x720:rate=24:duration=1',
@@ -61,6 +64,7 @@ assert.equal(bytes('unicode').toString(),'🪐 U+1FA90');
 assert.equal(bytes('link').toString(),'https://example.org/?q=a%20b#part');
 assert.equal(bytes('text').toString(),'OLLEH');
 assert.match(bytes('decode').toString(),/pipeline-test/);
+await assertPage(bytes('scan'));
 assert.equal((await sharp(bytes('photo')).metadata()).width,120);
 assert.equal((await PDFDocument.load(bytes('document'))).getPageCount(),2);
 assert.equal(files('split').length,2);

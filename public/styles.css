@@ -837,3 +837,16 @@ textarea.text-input {
 .map-dialog canvas { display:block; width:100%; cursor:crosshair; }
 .map-dialog select { margin:.6rem 0; font-size:1rem; padding:.4rem; }
 .map-dialog form { display:flex; justify-content:end; gap:1rem; margin-top:.6rem; }
+
+.markup-open { margin-bottom:1rem; }
+.markup-dialog {
+  margin:auto; max-width:96vw; padding:.8rem; border:1px solid var(--border);
+  border-radius:1.3rem; background:var(--bg-light); color:var(--text);
+}
+.markup-dialog::backdrop { background:#000b; }
+.markup-dialog canvas { display:block; margin:auto; max-width:86vw; max-height:64dvh; touch-action:none; cursor:crosshair; }
+.markup-dialog p,.param-group small { color:var(--text-muted); font-size:.85rem; margin-top:.4rem; }
+.markup-bar { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.4rem; margin-bottom:.65rem; }
+.markup-bar button { border:0; background:none; font:inherit; min-height:42px; padding:.4rem; color:var(--primary); cursor:pointer; }
+.markup-bar button:disabled { color:var(--text-muted); }
+.markup-bar input[type=range] { width:5rem; }

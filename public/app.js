@@ -429,6 +429,8 @@ class PipelineApp {
       
       const toggle=stepDiv.querySelector('.step-title');
       const content=stepDiv.querySelector('.step-content');
+      if (index===0 && ['pdf/ink','pdf/redact','image/annotate','image/redact'].includes(step.tool))
+        attachMarkup(this,step,content);
       const refresh=()=>{
         stepDiv.querySelector('.chips').replaceChildren(...this.settings(step).map(value=>{
           const chip=document.createElement('span');
@@ -622,6 +624,7 @@ class PipelineApp {
         <div class="param-group">
           <label>${param.name}${param.required ? ' *' : ''}</label>
           ${input}
+          ${param.multiline?'<small>'+this.escapeHtml(param.description)+'</small>':''}
         </div>
       `;
     }).join('');

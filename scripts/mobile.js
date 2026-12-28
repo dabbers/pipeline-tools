@@ -6,7 +6,9 @@ await copyFile('node_modules/dejavu-fonts-ttf/ttf/DejaVuSans.ttf','www/DejaVuSan
 await copyFile('node_modules/dejavu-fonts-ttf/LICENSE','www/DejaVu-LICENSE.txt');
 for (const file of ['worker-bundle.js','libarchive.wasm'])
   await copyFile('node_modules/libarchive.js/dist/'+file,'www/'+file);
-for (const file of ['styles.css','app.js','workbench.js']) await copyFile('public/' + file, 'www/' + file);
+for (const file of ['index.esm.browser.js','pdfium.wasm'])
+  await copyFile('node_modules/@hyzyla/pdfium/dist/'+file,'www/'+file);
+for (const file of ['markup.js','styles.css','app.js','workbench.js']) await copyFile('public/' + file, 'www/' + file);
 await copyFile('node_modules/@jspawn/qpdf-wasm/qpdf.wasm', 'www/qpdf.wasm');
 await copyFile('node_modules/pako/dist/pako.min.js', 'www/pako.min.js');
 const html = (await readFile('public/index.html', 'utf8'))

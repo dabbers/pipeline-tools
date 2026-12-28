@@ -1,3 +1,5 @@
+import { inkField, paint } from './ink.js';
+import { erase, regions, regionsField } from './redaction.js';
 import { encode } from 'fast-png';
 import jsQR from 'jsqr';
 import { tool, number, choice } from './components.js';
@@ -10,12 +12,12 @@ function bounds(image,{x,y,width=1,height=1}) {
     throw Error('Select whole pixels within the image');
   }
 }
-function rectangle(image,p,outline) {
+function rectangle(image,p) {
   bounds(image,p);
   for (let y=0;y<p.height;y++) {
     for (let x=0;x<p.width;x++) {
-      if (!outline || Math.min(x,y,p.width-1-x,p.height-1-y)<3) {
-        image.data.set(outline ? [240,42,40,255] : [0,0,0,255], 4*((p.y+y)*image.width+p.x+x));
+      if (Math.min(x,y,p.width-1-x,p.height-1-y)<3) {
+        image.data.set([240,42,40,255], 4*((p.y+y)*image.width+p.x+x));
       }
     }
   }
@@ -49,8 +51,11 @@ export function imageTools(decode) {
   const op = (id,label,fn,fields=[],out='image') => tool('image/'+id,label,async (input,p) =>
     fn(await decode(input),p),fields,'image',out);
   return [
-    op('redact','Permanently replace a rectangle with black pixels',(image,p) => rectangle(image,p,false),box),
-    op('annotate','Outline a screenshot region in red',(image,p) => rectangle(image,p,true),box),
+    op('redact','Replace rectangles with opaque black pixels',(image,p) => {
+      for (const region of regions(p.regions,{...p,left:p.x,top:p.y})) erase(image,region);
+      return png(image);
+    },[...box,regionsField]),
+    op('annotate','Draw on a screenshot or outline a rectangle',(image,p) => p.strokes?png(paint(image,p.strokes)):rectangle(image,p),[...box,inkField]),
     op('beautify','Frame a screenshot with rounded corners and a gradient',frame,
       [number('padding',48,1,500),number('radius',16,1,200),choice('background','ocean','plum','slate')]),
     op('color','Pick a pixel by coordinates from top left',(image,p) => {

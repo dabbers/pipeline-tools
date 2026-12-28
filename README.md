@@ -60,6 +60,14 @@ Call `list_tools` with an optional query such as `audio`. Pass IDs and typed par
 
 Give agents a dedicated folder containing only files they may read and create. Returned text is visible to the client and may reach its model provider. Path checks do not provide OS sandboxing. Use trusted files and a restricted account. Avoid concurrently modifying directories during jobs. Large files, reverse video, complex expressions and archives can consume substantial memory or CPU.
 
+## Markup and archives
+
+Select a local file, add the first action and expand its card. **Mark regions** in image or PDF redaction replaces the single rectangle with your selection. Move between PDF pages to mark more areas. **Draw signature** in PDF ink and **Annotate image** support freehand strokes. Preview the exported file before sharing.
+
+For CLI and MCP, pass `regions` as a JSON string such as `[{"page":1,"left":25,"top":30,"width":80,"height":20}]`. Use visible points for PDFs and pixels for images. The `pdf/redact-text` action takes a literal `query` across the whole document. Use boxes for scanned pages.
+
+Use `files/list-zip` and `files/unzip` for ZIP, RAR or 7z. Supply the exact entry name. Use `files/zip-encrypted` to create an AES-256 ZIP. Enter passwords in the offline app or over CLI stdin. The archive file list is visible without a password.
+
 ## Extending the catalog
 
 - `shared/components.js` defines the tool schema, parameter validation and registration. Each new component provides a category/name ID, description, executor, parameter specs and input/output types.

@@ -23,6 +23,8 @@ if (process.versions.electron) {
     next();
   });
 } else app.use(cors());
+for (const asset of ['index.esm.browser.js','pdfium.wasm'])
+  app.get('/'+asset,(_,res)=>res.sendFile(path.resolve(__dirname,'../node_modules/@hyzyla/pdfium/dist',asset)));
 app.get('/countries.json', (_,res)=>res.sendFile(path.resolve(__dirname,'../node_modules/world-atlas/countries-110m.json')));
 app.get('/topojson.js', (_,res)=>res.sendFile(path.resolve(__dirname,'../node_modules/topojson-client/dist/topojson-client.min.js')));
 app.get('/pako.min.js', (_, res) => res.sendFile(path.resolve(__dirname, '../node_modules/pako/dist/pako.min.js')));

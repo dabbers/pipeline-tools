@@ -1,3 +1,5 @@
+import { inkField, drawSignature } from './ink.js';
+import { erase, eraseMatches, regions, regionsField } from './redaction.js';
 import jpeg from 'jpeg-js';
 import { PDFiumLibrary } from '@hyzyla/pdfium/inline';
 import { PDFDocument, StandardFonts, degrees } from 'pdf-lib';
@@ -39,7 +41,7 @@ export async function raster(data, scale, fn) {
     pixels += Math.ceil(w * scale) * Math.ceil(h * scale);
     if (pixels > 80000000) throw Error('Too many pixels. Split this PDF first.');
     const image = await page.render({ scale, render: 'bitmap', colorSpace: 'RGBA', renderFormFields: true });
-    await fn(image, index, w, h);
+    await fn(image, index, w, h, page);
   });
 }
 
@@ -49,21 +51,20 @@ export function png({ width, height, data }) {
 
 async function redact({ data }, p) {
   const out = await PDFDocument.create();
-  let applied = false;
-  await raster(data, 2, async (image, index, w, h) => {
-    if (index === p.page) {
-      if (p.left + p.width > w || p.top + p.height > h) throw Error('Rectangle outside page');
-      for (let y = Math.floor(p.top * 2); y < Math.ceil((p.top + p.height) * 2); y++) {
-        for (let x = Math.floor(p.left * 2); x < Math.ceil((p.left + p.width) * 2); x++) {
-          image.data.set([0,0,0,255], 4 * (y * image.width + x));
-        }
-      }
-      applied = true;
+  const boxes=p.query===undefined ? regions(p.regions,p) : [];
+  let applied=0;
+  await raster(data, 2, async (image, index, w, h, page) => {
+    if (p.query!==undefined) applied+=eraseMatches(page,image,p);
+    for (const box of boxes) {
+      if (box.page!==index) continue;
+      erase(image,box,w,h);
+      applied++;
     }
     const picture = await out.embedPng(png(image));
     out.addPage([w,h]).drawImage(picture, { x:0, y:0, width:w, height:h });
   });
-  if (!applied) throw Error('Page not found');
+  if (applied!==boxes.length && boxes.length) throw Error('Page not found');
+  if (!applied) throw Error('No matches in embedded text. Use rectangles for scans.');
   return save(out);
 }
 
@@ -121,14 +122,21 @@ export function documents(protect) {
       await raster(data, p.scale, (image, i) => zip.file('page-' + i + '.' + p.format, p.format==='png'?png(image):jpeg.encode(image,90).data));
       return { type: 'binary', mimeType: 'application/zip', data: await zip.generateAsync({ type: 'uint8array' }) };
     }, [number('scale', 1.5, .25, 4),choice('format','png','jpg')], 'pdf', 'binary'),
-    tool('pdf/redact', 'Erase one rectangle in points from the top left. Rasterizes all pages. Verify before sharing.',
-      redact, [pageNumber, ...box], 'pdf'),
+    tool('pdf/redact', 'Erase rectangles in points from the top left. Rasterizes all pages. Verify before sharing.',
+      redact, [pageNumber, ...box,regionsField], 'pdf'),
+    tool('pdf/redact-text','Erase every literal match in embedded text and rebuild all pages. Review scans and form values separately.',
+      redact,[{...string('query'),secret:true},choice('match','ignore-case','case-sensitive')],'pdf'),
     tool('pdf/word', 'Convert embedded PDF text into an editable Word document', async ({ data }) => {
       const children = (await extract(data)).split(/\r?\n/).map(line => new Paragraph(line));
       const doc = new Document({ sections: [{ children }] });
       return { type: 'binary', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
         data: new Uint8Array(await Packer.toArrayBuffer(doc)) };
     }, [], 'pdf', 'binary'),
+    tool('pdf/ink','Draw a visual signature in visible page points from top left. This does not certify the document.',async ({data},p)=>{
+      const doc=await PDFDocument.load(data);
+      drawSignature(doc,p.strokes);
+      return save(doc);
+    },[{...inkField,required:true,secret:true}],'pdf'),
     tool('pdf/sign', 'Place a typed signature in points from bottom left (visual signature only)', async ({ data }, p) => {
       const doc = await PDFDocument.load(data);
       const page = doc.getPage(p.page - 1);

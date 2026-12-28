@@ -1,3 +1,5 @@
+import { PDFDocument } from 'pdf-lib';
+import { raster } from '../shared/documents.js';
 import archives from '../test/archives.json' with {type:'json'};
 import { chromium } from 'playwright-core';
 import express from 'express';
@@ -97,6 +99,29 @@ try {
       assert.deepEqual(results,['Hello','HELLO','image/gif','R0lG']);
       console.log('Offline PDF password, OCR and GIF passed');
     }
+    await page.click('.flow-menu summary');
+    await page.click('#newPipelineBtn');
+    const doc=await PDFDocument.create();
+    doc.addPage([200,200]);doc.addPage([200,200]);
+    await page.setInputFiles('#fileInput',{name:'sample.pdf',mimeType:'application/pdf',buffer:Buffer.from(await doc.save())});
+    await page.click('#addStepBtn');
+    await page.fill('#catalogSearch','redact');
+    await page.click('[data-id="pdf/redact"]');
+    await page.click('.step-title');
+    await page.click('.markup-open');
+    await page.click('.markup-dialog [value=next]');
+    await page.waitForFunction(()=>document.querySelector('.markup-dialog span').textContent==='2 / 2');
+    const box=await page.locator('.markup-dialog canvas').boundingBox();
+    await page.mouse.move(box.x+box.width*.25,box.y+box.height*.25);
+    await page.mouse.down();
+    await page.mouse.move(box.x+box.width*.75,box.y+box.height*.75,{steps:5});
+    await page.mouse.up();
+    await page.click('.markup-dialog [value=done]');
+    await page.click('#executeBtn');
+    await page.waitForSelector('#outputArea embed');
+    const bytes=Buffer.from(await page.evaluate(()=>app.lastResult.data),'base64');
+    await raster(bytes,1,({data},i)=>assert.equal(data[4*20100],i===2?0:255));
+    console.log('PDF page selection and pointer redaction passed');
     await page.close();
   }
 } finally {

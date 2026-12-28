@@ -22,6 +22,28 @@ struct FlowEditorView: View {
     @State private var capturePrompt: CapturePrompt?
     @State private var showCamera = false
     @State private var showRecorder = false
+    @State private var screen = ScreenRecording(source: AppScreenSource())
+    @Environment(\.scenePhase) private var phase
+
+    private func startScreen() { Task { await screen.begin(in: model) } }
+
+    @ViewBuilder private var bottomBar: some View {
+        if screen.phase == .idle {
+            ActionBar(showTools: $showTools, editing: editing)
+        } else {
+            HStack {
+                if screen.phase == .recording {
+                    Button("Discard", role: .destructive) { Task { await screen.finish(in: model, discard: true) } }
+                    Spacer()
+                    Button("Stop and Use", systemImage: "stop.circle.fill") { Task { await screen.finish(in: model) } }
+                        .tint(.red)
+                } else {
+                    ProgressView(screen.phase == .starting ? "Starting…" : "Saving recording…")
+                }
+            }
+            .padding().background(.regularMaterial, in: Capsule()).padding(.horizontal)
+        }
+    }
     @State private var showTools = false
     @State private var urlText = ""
     @State private var renaming: SavedFlow?
@@ -62,7 +84,9 @@ struct FlowEditorView: View {
         @Bindable var model = model
         ScrollViewReader { proxy in
             List {
-                InputSection(showPhotos: $showPhotos, showFiles: $showFiles, showURL: $showURL, onCapture: open)
+                InputSection(showPhotos: $showPhotos, showFiles: $showFiles, showURL: $showURL,
+                    recordScreen: screen.available ? startScreen : nil, onCapture: open)
+                    .disabled(screen.phase != .idle)
                 stepsSection
                 if let flow = model.currentFlow, editing || flow.thenShortcut != nil {
                     ThenShortcutSection(flow: flow, editing: editing)
@@ -103,7 +127,10 @@ struct FlowEditorView: View {
                 }
             }
         }
-        .safeAreaInset(edge: .bottom) { ActionBar(showTools: $showTools, editing: editing) }
+        .safeAreaInset(edge: .bottom) { bottomBar }
+        .onChange(of: phase) { _, newValue in
+            if newValue == .background { Task { await screen.finish(in: model, discard: true) } }
+        }
         .environment(\.editMode, $editMode)
         .onAppear {
             // A flow with nothing in it yet opens ready to be built.
@@ -126,11 +153,17 @@ struct FlowEditorView: View {
             }
         }
         .renameAlert($renaming)
-        .onDisappear { model.runWhenInputArrives = false }
+        .onDisappear {
+            model.runWhenInputArrives = false
+            Task { await screen.finish(in: model, discard: true) }
+        }
         .confirmationDialog("Choose what to run this flow on", isPresented: $model.askForInput, titleVisibility: .visible) {
             if model.accepts(any: [.image, .video]) {
                 if Capture.camera.isAvailable {
                     Button(InputSection.cameraTitle(model.acceptedInput)) { open(.camera) }
+                }
+                if model.accepts(any: [.video]), screen.available {
+                    Button("Record App Screen", action: startScreen)
                 }
                 Button("Photos") { showPhotos = true }
             }

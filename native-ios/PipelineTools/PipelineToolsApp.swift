@@ -30,7 +30,7 @@ struct PipelineToolsApp: App {
                     let defaults = UserDefaults.standard
                     if let cases = defaults.string(forKey: "selfTest") {
                         await SelfTest.run(cases: cases, assets: defaults.string(forKey: "selfAssets") ?? "",
-                                           out: defaults.string(forKey: "selfOut") ?? NSTemporaryDirectory())
+                                           out: defaults.string(forKey: "selfOut") ?? NSTemporaryDirectory(), model: model)
                         exit(0)
                     }
                     if let list = defaults.string(forKey: "steps") {

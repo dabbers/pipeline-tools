@@ -41,7 +41,7 @@ writeFileSync(join(dir,'cases'),cases.join('\n'));
 await sharp({create:{width:240,height:160,channels:3,background:'red'}}).png().toFile(join(dir,'input.png'));
 execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','testsrc2=size=960x720:rate=24:duration=1',
   '-f','lavfi','-i','sine=duration=1','-c:v','libx264','-c:a','aac',join(dir,'clip.mp4')]);
-sim('launch','--terminate-running-process',device,id,'-selfTest',join(dir,'cases'),'-selfAssets',dir,'-selfOut',dir);
+sim('launch','--terminate-running-process',device,id,'-selfTest',join(dir,'cases'),'-selfAssets',dir,'-selfOut',dir,'-checkScreenImport','YES');
 const result=join(dir,'results.txt');
 for (let i=0;i<180;i++) {
   if (existsSync(result) && readFileSync(result,'utf8').includes('DONE')) break;
@@ -49,6 +49,7 @@ for (let i=0;i<180;i++) {
 }
 const log=readFileSync(result,'utf8');
 console.log(log.split('\n').filter(line=>!line.startsWith(' ')).join('\n'));
+assert.match(log,/PASS screen import and discard/);
 assert.match(log,/DONE/);
 assert.doesNotMatch(log,/^(FAIL|CHECK|BAD LINE)/m);
 const files=name=>readdirSync(join(dir,name)).map(f=>join(dir,name,f));

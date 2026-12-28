@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		005E9D345701991CF1732619 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B2D631375AD245F0894D593 /* ShareViewController.swift */; };
 		1828CCB01D6D2C190259BA93 /* AudioRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE263C0C2A0C07EB11BEE704 /* AudioRecorder.swift */; };
+		217A7812D23DBAA589741508 /* ScreenRecording.swift in Sources */ = {isa = PBXBuildFile; fileRef = 217A7812D23DBAA589741509 /* ScreenRecording.swift */; };
 		1896216B89B0442A6D53A7AF /* VisionTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30DA11E5FE3EB19D6CF0AF44 /* VisionTools.swift */; };
 		315C744B0B6A1AB5F5CECCE5 /* Tool.swift in Sources */ = {isa = PBXBuildFile; fileRef = 94BBFF5658E1A4234652F8C5 /* Tool.swift */; };
 		36E3ECC54F3740EAA6027B7F /* FlowIndex.swift in Sources */ = {isa = PBXBuildFile; fileRef = B5C70430CAF4B2BB83131762 /* FlowIndex.swift */; };
@@ -104,6 +105,7 @@
 		F405EABB4DE2991662C55D51 /* OutputSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutputSection.swift; sourceTree = "<group>"; };
 		FA8959F21A70A6119346686E /* ShareExtension.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = ShareExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		FE263C0C2A0C07EB11BEE704 /* AudioRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioRecorder.swift; sourceTree = "<group>"; };
+		217A7812D23DBAA589741509 /* ScreenRecording.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenRecording.swift; sourceTree = "<group>"; };
 		FFB144B0F32ABA5C86A55F7D /* PipelineToolsApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PipelineToolsApp.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -136,6 +138,7 @@
 			isa = PBXGroup;
 			children = (
 				FE263C0C2A0C07EB11BEE704 /* AudioRecorder.swift */,
+				217A7812D23DBAA589741509 /* ScreenRecording.swift */,
 				962F22B72FFF0AFC2419AB7C /* CameraInput.swift */,
 				CFE07DDE819FD80F5BA5D58F /* ContentView.swift */,
 				80BEE0E965A72A1448587CE6 /* HomeView.swift */,
@@ -329,6 +332,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				1828CCB01D6D2C190259BA93 /* AudioRecorder.swift in Sources */,
+				217A7812D23DBAA589741508 /* ScreenRecording.swift in Sources */,
 				E4E174CB4A7E5732E132D91C /* AudioTools.swift in Sources */,
 				8CF53C5F211EFF936549DFB3 /* CameraInput.swift in Sources */,
 				D65EF2414E7BDE39009C7A5D /* ContentView.swift in Sources */,

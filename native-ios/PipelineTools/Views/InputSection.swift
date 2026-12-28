@@ -7,6 +7,7 @@ struct InputSection: View {
     @Binding var showPhotos: Bool
     @Binding var showFiles: Bool
     @Binding var showURL: Bool
+    var recordScreen: (() -> Void)?
     var onCapture: (Capture) -> Void = { _ in }
 
     var body: some View {
@@ -115,6 +116,9 @@ struct InputSection: View {
         }
         if photos, Capture.camera.isAvailable {
             Button(Self.cameraTitle(model.acceptedInput), systemImage: "camera") { onCapture(.camera) }
+        }
+        if model.accepts(any: [.video]), let recordScreen {
+            Button("Record App Screen", systemImage: "record.circle", action: recordScreen)
         }
         if model.accepts(any: [.audio]), Capture.microphone.isAvailable {
             Button("Record Audio", systemImage: "mic") { onCapture(.microphone) }

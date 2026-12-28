@@ -8,7 +8,8 @@ import Foundation
 /// folder, `text:…` for typed text, or `@name` for the results of an earlier case, separated by
 /// commas. Steps are separated by ` > `, each `tool.id key=value;key=value`.
 enum SelfTest {
-    static func run(cases: String, assets: String, out: String) async {
+    @MainActor
+    static func run(cases: String, assets: String, out: String, model: PipelineModel) async {
         let outFolder = URL(fileURLWithPath: out)
         try? FileManager.default.createDirectory(at: outFolder, withIntermediateDirectories: true)
         let log = outFolder.appendingPathComponent("results.txt")
@@ -88,7 +89,52 @@ enum SelfTest {
             }
             inputs.compactMap(\.url).forEach { try? FileManager.default.removeItem(at: $0) }
         }
+        if UserDefaults.standard.bool(forKey: "checkScreenImport") {
+            do {
+                let sample = URL(fileURLWithPath: assets).appendingPathComponent("clip.mp4")
+                try await screenImport(sample, model: model)
+                report("PASS screen import and discard using a fixture recording")
+            } catch { report("FAIL screen import :: \(error.localizedDescription)") }
+        }
         report("DONE")
+    }
+    // The simulator cannot provide a real ReplayKit permission and capture session.
+    @MainActor private final class Fixture: ScreenSource {
+        var available = true
+        var interrupted: ((String) -> Void)?
+        var sample: URL
+        var last: URL?
+        init(_ url: URL) { sample = url }
+        func begin() async throws {
+            guard available else { throw PipelineError.failed("Capture unavailable") }
+        }
+        func finish(at url: URL) async throws {
+            last = url
+            try FileManager.default.copyItem(at: sample, to: url)
+        }
+    }
+
+    @MainActor private static func screenImport(_ url: URL, model: PipelineModel) async throws {
+        let source = Fixture(url)
+        let screen = ScreenRecording(source: source)
+        model.clearInput()
+        await screen.begin(in: model)
+        guard screen.phase == .recording else { throw PipelineError.failed("Did not start") }
+        await screen.finish(in: model, discard: true)
+        guard let last = source.last, screen.phase == .idle, model.inputItems.isEmpty,
+              !FileManager.default.fileExists(atPath: last.path) else { throw PipelineError.failed("Discard failed") }
+        await screen.begin(in: model)
+        await screen.finish(in: model)
+        guard let item = model.inputItems.first, let movie = item.video,
+              movie.duration > 0, item.thumbnail != nil, let path = item.value.url,
+              try Data(contentsOf: path) == Data(contentsOf: url) else { throw PipelineError.failed("Video import failed") }
+        model.clearInput()
+        await screen.begin(in: model)
+        source.interrupted?("Test interruption")
+        guard model.errorMessage == "Test interruption", screen.phase == .idle else {
+            throw PipelineError.failed("Interruption did not reset capture")
+        }
+        model.errorMessage = nil
     }
 }
 #endif

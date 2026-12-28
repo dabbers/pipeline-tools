@@ -7,11 +7,16 @@ const reply = value => ({ content: [{ type: 'text', text: JSON.stringify(value) 
 
 export async function serve(root) {
   const server = new McpServer({ name: 'pipeline-tools', version: '1.0.0' });
+  const kind=z.enum(['audio','video','image','text','pdf','binary']).optional();
   server.registerTool('list_tools', {
     description: 'Find local tools, IDs, parameters and input/output types by keyword.',
-    inputSchema: { query: z.string().optional() },
+    inputSchema: { query: z.string().optional(), inputType:kind, outputType:kind, multiInput:z.boolean().optional() },
     annotations: { readOnlyHint: true, openWorldHint: false }
-  }, ({ query = '' }) => reply(tools.filter(t => [t.id,t.description,...t.references].join(' ').toLowerCase().includes(query.toLowerCase()))));
+  }, ({query='',inputType,outputType,multiInput}) => reply(tools.filter(t =>
+    (!inputType || (t.orderedInputs?.[0] ?? t.inputTypes).includes(inputType) || (!t.orderedInputs && t.inputTypes.includes('binary'))) &&
+    (!outputType || t.outputType===outputType || Object.values(t.outputByFormat ?? {}).includes(outputType)) &&
+    (multiInput===undefined || Boolean(t.multiInput)===multiInput) &&
+    [t.id,t.description,...t.references].join(' ').toLowerCase().includes(query.toLowerCase()))));
   const readOnly = {readOnlyHint:true,openWorldHint:false};
   const checked = (fn,format=reply) => async args => {
     try { return format(await fn(args)); }

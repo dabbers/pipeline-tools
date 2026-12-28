@@ -1,5 +1,10 @@
 // Pipeline Tools - Frontend Application
 
+function outputTypeFor(tool,step) {
+  const format=step.params?.format;
+  return tool.outputByFormat && Object.hasOwn(tool.outputByFormat,format) ? tool.outputByFormat[format] : tool.outputType;
+}
+
 class PipelineApp {
   constructor() {
     this.pipeline = {
@@ -268,7 +273,7 @@ class PipelineApp {
       const [cat, name] = prevStep.tool.split('/');
       const toolDef = this.tools[cat]?.find(t => t.name === name);
       if (toolDef) {
-        compatibleInputTypes = [toolDef.outputType];
+        compatibleInputTypes = [outputTypeFor(toolDef,prevStep)];
       }
     }
     // Note: When inserting at position 0 (no previous step), we don't constrain by input type
@@ -358,7 +363,7 @@ class PipelineApp {
         const prevStep = this.pipeline.steps[i];
         const [prevCategory, prevName] = prevStep.tool.split('/');
         const prevToolDef = this.tools[prevCategory]?.find(t => t.name === prevName);
-        if (prevToolDef && tool.inputTypes.includes(prevToolDef.outputType)) {
+        if (prevToolDef && tool.inputTypes.includes(outputTypeFor(prevToolDef,prevStep))) {
           fileIds.push(`step:${prevStep.id}`);
         }
       }
@@ -421,9 +426,7 @@ class PipelineApp {
         </div>
         <div class="step-content collapsed">
           ${this.renderParams(step, toolDef, index)}
-          <div class="step-type-indicator">
-            ${toolDef?.inputTypes.join(' | ')} → ${toolDef?.outputType}
-          </div>
+          <div class="step-type-indicator"></div>
         </div>
       `;
       
@@ -432,6 +435,10 @@ class PipelineApp {
       if (index===0 && ['pdf/add-field','pdf/ink','pdf/redact','image/annotate','image/redact'].includes(step.tool))
         attachMarkup(this,step,content);
       const refresh=()=>{
+        if (toolDef) {
+          const inputs=toolDef.orderedInputs?.map(slot=>slot.join(' | ')).join(' + ') ?? toolDef.inputTypes.join(' | ');
+          stepDiv.querySelector('.step-type-indicator').textContent=inputs+' → '+outputTypeFor(toolDef,step);
+        }
         stepDiv.querySelector('.chips').replaceChildren(...this.settings(step).map(value=>{
           const chip=document.createElement('span');
           chip.textContent=value;
@@ -536,7 +543,7 @@ class PipelineApp {
         const [prevCategory, prevName] = prevStep.tool.split('/');
         const prevToolDef = this.tools[prevCategory]?.find(t => t.name === prevName);
         // Only include if the output type matches input type (image for image tools)
-        if (prevToolDef && toolDef.inputTypes.includes(prevToolDef.outputType)) {
+        if (prevToolDef && toolDef.inputTypes.includes(outputTypeFor(prevToolDef,prevStep))) {
           availableInputs.push({
             id: `step:${prevStep.id}`,
             label: `Step ${i + 1} output (${prevName})`,
@@ -624,7 +631,7 @@ class PipelineApp {
         <div class="param-group">
           <label>${param.name}${param.required ? ' *' : ''}</label>
           ${input}
-          ${param.multiline?'<small>'+this.escapeHtml(param.description)+'</small>':''}
+          ${param.multiline || (param.description && param.description!==param.name && param.type==='select')?'<small>'+this.escapeHtml(param.description)+'</small>':''}
         </div>
       `;
     }).join('');

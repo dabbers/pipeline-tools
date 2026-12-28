@@ -38,16 +38,21 @@ if (process.env.PIPELINE_OFFICE === '1' && installed('soffice')) {
     odt:['pdf','docx'], ods:['pdf','xlsx'], odp:['pdf','pptx'], rtf:['pdf','docx']
   };
   for (const [ext,targets] of Object.entries(formats)) {
-    nativeTools.push(tool('docs/'+ext,'Convert '+ext.toUpperCase()+' with LibreOffice',
+    const outputByFormat=Object.fromEntries(targets.map(format=>[format,
+      format==='pdf'?'pdf':['txt','csv'].includes(format)?'text':'binary']));
+    nativeTools.push({...tool('docs/'+ext,'Convert '+ext.toUpperCase()+' with LibreOffice',
       (input,p)=>processFiles(input,async (dir,_,command)=>{
         const source='source.'+ext;
         await rename(join(dir,'source0'),join(dir,source));
         await command('soffice',['-env:UserInstallation='+pathToFileURL(join(dir,'profile')).href,
           '--headless','--norestore','--convert-to',p.format,'--outdir',dir,source]);
         const data=await readFile(join(dir,'source.'+p.format));
-        return p.format==='pdf' ? {type:'pdf',mimeType:'application/pdf',data} :
-          {type:'binary',mimeType:'application/octet-stream',extension:p.format,data};
-      }),[choice('format',...targets)],'binary','binary'));
+        const type=outputByFormat[p.format];
+        if (type==='pdf') return {type,mimeType:'application/pdf',data};
+        if (type==='text') return {type,mimeType:p.format==='txt'?'text/plain':'text/csv',
+          extension:p.format,data:new TextDecoder().decode(data)};
+        return {type,mimeType:'application/octet-stream',extension:p.format,data};
+      }),[choice('format',...targets)],'binary','pdf'),outputByFormat});
   }
 }
 

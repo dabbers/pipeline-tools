@@ -28,6 +28,7 @@ test('MCP discovery and chained execution via stdio', async t => {
   const root = await workspace(t);
   const client = new Client({ name: 'test', version: '1' });
   await client.connect(new StdioClientTransport({
+    env:{PIPELINE_OFFICE:process.env.PIPELINE_OFFICE ?? '0'},
     command: process.execPath, args: [resolve('bin/pipeline.js'), 'mcp', root]
   }));
   t.after(() => client.close());
@@ -37,6 +38,32 @@ test('MCP discovery and chained execution via stdio', async t => {
   const files=JSON.parse((await call('list_files',{})).content[0].text);
   assert.deepEqual(files.files,[{name:'hello.txt',type:'text',bytes:5}]);
   assert.ok((await call('list_files',{folder:'..'})).isError);
+  const find=async filters=>JSON.parse((await call('list_tools',filters)).content[0].text);
+  const available=await find({inputType:'video',outputType:'video',multiInput:true});
+  const replace=available.find(tool=>tool.id==='video/replace-audio');
+  assert.deepEqual(replace.orderedInputs,[['video'],['audio']]);
+  assert.ok(available.every(tool=>tool.multiInput && tool.outputType==='video'));
+  assert.ok(!(await find({inputType:'audio'})).some(tool=>tool.id===replace.id));
+  await writeFile(join(root,'source.mp4'),'stub video');
+  await writeFile(join(root,'source.wav'),'stub audio');
+  const pair={files:['source.mp4','source.wav'],steps:[{tool:replace.id}],output:'mix.mp4'};
+  assert.ok(!(await call('validate_pipeline',pair)).isError);
+  for (const files of [['source.wav','source.mp4'],['source.mp4'],['source.mp4','source.wav','source.wav']])
+    assert.ok((await call('validate_pipeline',{...pair,files})).isError);
+  if (process.env.PIPELINE_OFFICE==='1' && installed('soffice')) {
+    const makeWord=await call('run_pipeline',{text:'Meeting notes',steps:[
+      {tool:'docs/markdown-pdf'},{tool:'pdf/word'}],output:'notes.docx'});
+    assert.ok(!makeWord.isError);
+    for (const format of ['pdf','txt']) {
+      const flow={files:['notes.docx'],steps:[{tool:'docs/docx',params:{format}},
+        ...(format==='pdf'?[{tool:'pdf/text'}]:[]),{tool:'text/uppercase'}]};
+      const types=JSON.parse((await call('validate_pipeline',flow)).content[0].text);
+      assert.ok(!types.error,types.error);
+      assert.equal(types.steps[0].outputType,format==='pdf'?'pdf':'text');
+      const converted=await call('run_pipeline',flow);
+      assert.match(JSON.parse(converted.content[0].text).data,/MEETING NOTES/);
+    }
+  }
   const plan={files:['hello.txt'],steps:[{tool:'text/uppercase'}],output:'result.txt'};
   assert.equal(JSON.parse((await call('validate_pipeline',plan)).content[0].text).outputType,'text');
   await assert.rejects(readFile(join(root,'result.txt')),/ENOENT/);

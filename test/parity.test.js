@@ -373,3 +373,14 @@ test('Apple foreground masking preserves subjects and composites white and black
       assert.deepEqual([...pixels.slice(outside,outside+4)],[level,level,level,255]);
     }
   });
+
+test('keyframe copy keeps decodable frames inside a long GOP without re-encoding', {skip:!installed('ffmpeg')},async()=>{
+  const clip=execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','testsrc2=size=128x96:rate=10:duration=4',
+    '-c:v','mpeg4','-g','100','-sc_threshold','100000','-f','matroska','pipe:1']);
+  const cut=await step('video/trim',{data:clip,mimeType:'video/x-matroska'},{mode:'keyframe copy',start:1,duration:0.5});
+  const decode=(input,seek)=>execFileSync('ffmpeg',['-v','error','-i','pipe:0','-ss',String(seek),
+    '-map','0:v:0','-frames:v','1','-pix_fmt','rgb24','-f','rawvideo','pipe:1'],{input});
+  const frame=decode(cut.data,0);
+  assert.equal(frame.length,128*96*3);
+  assert.deepEqual(frame,decode(clip,1));
+});

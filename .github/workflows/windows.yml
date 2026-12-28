@@ -5,6 +5,14 @@ on:
     branches: [main]
     paths:
       - .github/workflows/windows.yml
+      - 'test/**'
+      - 'shared/**'
+      - 'bin/**'
+      - 'server/**'
+      - 'apps/*.cjs'
+      - 'public/**'
+      - 'package*.json'
+      - scripts/fallback.js
       - scripts/windows-check.js
       - scripts/desktop.js
       - scripts/mac-smoke.js

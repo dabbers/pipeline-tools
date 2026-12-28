@@ -32,14 +32,17 @@ export function mediaComponents({ processFiles, readdir, join, readFile, writeFi
     return tool(id, description, (input, p) => processFiles(input, async (dir, files, command) => {
       const format = p.format ?? ext;
       const out = format === 'zip' ? 'frame-%06d.' + p.image : 'output.' + format;
-      await command('ffmpeg', ['-nostdin', '-v', 'error', ...files.flatMap(f => [...inputFlags, '-i', f]),
+      // Stream copy needs the preceding keyframe. Output seeking discards
+      // packets until the next keyframe and can leave a short clip empty.
+      const seek = p.mode==='keyframe copy' ? ['-ss', String(p.start)] : [];
+      await command('ffmpeg', ['-nostdin', '-v', 'error', ...files.flatMap(f => [...inputFlags, ...seek, '-i', f]),
         ...await args(p, files, command), out]);
       if (format === 'zip') return archive(dir, 'frame-');
       return { type, data: await readFile(join(dir, out)), mimeType: types[format] };
     }), params, category, type, multi);
   };
   function subtitleTool(file) {
-    return tool(file ? 'video/subtitle-file' : 'video/subtitles',
+    const component = tool(file ? 'video/subtitle-file' : 'video/subtitles',
       file ? 'Burn captions from a video followed by an SRT or WebVTT file' : 'Burn pasted SRT or WebVTT captions into video',
       (input,p) => {
         if (file && (input.files?.length!==2 || input.files[0].type!=='video')) throw Error('Select video then captions');
@@ -57,6 +60,8 @@ export function mediaComponents({ processFiles, readdir, join, readFile, writeFi
         {...number('offset',0,-86400,86400),description:'Shift captions in seconds. Positive values delay them.'},
         number('size',18,6,96),choice('position','bottom','center','top')],
       file ? ['video','text','binary'] : 'video','video',file);
+    if (file) component.orderedInputs=[['video'],['text','binary']];
+    return component;
   }
   const trim = [number('start', 0, 0), number('duration', 10, 0.001)];
   const speed = [number('factor', 1.5, .5, 2)];
@@ -71,8 +76,9 @@ export function mediaComponents({ processFiles, readdir, join, readFile, writeFi
       })),[],['video','audio'],'text')
     ] : []),
     ...['audio','video'].flatMap(category => [
-      media(category + '/trim', 'Keep a segment in seconds', p => ['-ss', String(p.start), '-t', String(p.duration),...(p.mode==='keyframe copy'?['-c','copy']:[])],
-        category==='video' ? [...trim,choice('mode','precise','keyframe copy')] : trim),
+      media(category + '/trim', 'Keep a segment in seconds', p =>
+        p.mode==='keyframe copy' ? ['-t',String(p.duration),'-c','copy'] : ['-ss',String(p.start),'-t',String(p.duration)],
+        category==='video' ? [...trim,{...choice('mode','precise','keyframe copy'),description:'Keyframe copy can retain hidden frames before the cut. Use precise to remove them.'}] : trim),
       media(category + '/speed', 'Change playback speed', p => [
         ...(category === 'video' ? ['-vf', 'setpts=PTS/' + p.factor] : []), '-af', 'atempo=' + p.factor], speed),
       media(category + '/reverse', 'Reverse playback', () => [
@@ -113,14 +119,14 @@ export function mediaComponents({ processFiles, readdir, join, readFile, writeFi
           return ['-filter_complex',filters.join(';')+';'+streams+'concat=n='+files.length+':v=1:a=1','-pix_fmt','yuv420p'];
         }, [], undefined, true)
     ]),
-    tool('video/replace-audio','Choose a video followed by its replacement audio file',
+    {...tool('video/replace-audio','Choose a video followed by its replacement audio file',
       (input,p) => processFiles(input, async (dir,files,command) => {
         if (files.length!==2 || input.files[0].type!=='video' || input.files[1].type!=='audio') throw Error('Select video then audio');
         await command('ffmpeg',['-nostdin','-v','error',...files.flatMap(f=>[...inputFlags,'-i',f]),
           '-map','0:v:0',...(p.mode==='mix' ? ['-filter_complex','[0:a:0][1:a:0]amix=inputs=2:duration=longest,apad[mixed]','-map','[mixed]'] :
             ['-map','1:a:0','-af','apad']),'-shortest','out.mp4']);
         return { type:'video',mimeType:'video/mp4',data:await readFile(join(dir,'out.mp4')) };
-      }),[choice('mode','replace','mix')],['video','audio'],'video',true),
+      }),[choice('mode','replace','mix')],['video','audio'],'video',true),orderedInputs:[['video'],['audio']]},
     subtitleTool(false), subtitleTool(true),
     ...(!mobile ? [tool('text/speech','Synthesize spoken English as WAV with the FFmpeg Flite filter',
       (input,p) => processFiles(input,async (dir,_,command) => {

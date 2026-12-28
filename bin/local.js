@@ -7,7 +7,7 @@ import { executePipeline, getAllTools } from '../server/pipeline.js';
 import { detectType } from '../shared/engine.js';
 import { scanStorage } from '../server/storage.js';
 import { inspectBytes, checksum } from './inspect.js';
-import { parameters } from '../shared/components.js';
+import { parameters, checkInputs } from '../shared/components.js';
 
 export const schema = z.strictObject({
   steps: z.array(z.strictObject({
@@ -117,14 +117,12 @@ export async function validate(request,directory) {
     } catch (err) { if (err.code!=='ENOENT') throw err; }
   }
   let types = files ? files.map(name=>detectType(mime.lookup(name)||'')) : ['text'];
-  const steps = pipeline.steps.map(({tool})=>{
+  const steps = pipeline.steps.map(({tool,params})=>{
     const spec=tools.find(t=>t.id===tool);
-    for (const type of types) {
-      if (!spec.inputTypes.includes('binary') && !spec.inputTypes.includes(type))
-        throw Error(tool+' cannot accept '+type);
-    }
-    types=[spec.outputType];
-    return {tool,outputType:spec.outputType};
+    checkInputs(spec,types);
+    const outputType=spec.outputByFormat?.[params.format] ?? spec.outputType;
+    types=[outputType];
+    return {tool,outputType};
   });
   if (!output && types[0]!=='text') throw Error('Supply output for binary results');
   return {steps,outputType:pipeline.batch?'zip':types[0],output};

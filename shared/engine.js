@@ -1,6 +1,6 @@
 import { referencesFor } from './reference.js';
 import { executeBatch } from './batch.js';
-import { register, parameters } from './components.js';
+import { register, parameters, checkInputs } from './components.js';
 
 export function detectType(mimeType) {
   if (!mimeType) return 'binary';
@@ -71,10 +71,9 @@ export function createEngine(catalog, toolExecutors, components, { allowUrl = fa
 
       try {
         // Native decoders can interpret strings as filesystem paths.
-        for (const item of currentInput.files ?? [currentInput]) {
-          if (!toolDef.inputTypes.includes(item.type) && !toolDef.inputTypes.includes('binary')) {
-            throw Error(step.tool + ' cannot accept ' + item.type);
-          }
+        const items=currentInput.files ?? [currentInput];
+        checkInputs(toolDef,items.map(item=>item.type));
+        for (const item of items) {
           if (item.type !== 'text' && typeof item.data === 'string') throw Error('Expected binary data');
         }
 

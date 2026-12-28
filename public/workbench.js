@@ -372,7 +372,7 @@ function installWorkbench(app) {
       button.className='catalog-card';
       button.dataset.id=id;
       button.disabled=!!((before && !t.inputTypes.includes('binary') && !t.inputTypes.some(type=>before.includes(type))) ||
-        (after && !after.includes('binary') && !after.includes(t.outputType)));
+        (after && !after.includes('binary') && !after.includes(t.outputType) && !Object.values(t.outputByFormat ?? {}).some(type=>after.includes(type))));
       const caption=document.createElement('small');
       caption.textContent=t.category+'  /  '+t.outputType;
       const title=document.createElement('strong');

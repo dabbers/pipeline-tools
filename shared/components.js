@@ -18,6 +18,17 @@ export function register(catalog, executors, components) {
   }
 }
 
+export function checkInputs(spec, types) {
+  const id = spec.category + '/' + spec.name;
+  const slots = spec.orderedInputs;
+  if (slots && (slots.length !== types.length || slots.some((allowed,i)=>!allowed.includes(types[i])))) {
+    throw Error(id+' expects '+slots.map(slot=>slot.join(' or ')).join(' then '));
+  }
+  for (const type of types) {
+    if (!spec.inputTypes.includes('binary') && !spec.inputTypes.includes(type)) throw Error(id+' cannot accept '+type);
+  }
+}
+
 export function parameters(definition, supplied = {}) {
   const params = {};
   for (const field of definition.params) {

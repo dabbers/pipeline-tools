@@ -36,7 +36,7 @@ export const extensions = [
   })),
   ...portable, ...optional,
   ...(installed('ffmpeg') ? mediaTools.filter(t =>
-    (t.name !== 'subtitles' || hasSubtitles) &&
+    (!['subtitles','subtitle-file'].includes(t.name) || hasSubtitles) &&
     (t.name !== 'speech' || (hasFlite && process.platform !== 'darwin')) &&
     (t.category !== 'video' || t.name !== 'merge' || installed('ffprobe'))) : []),
   ...(!installed('tesseract') ? ocrTools({
@@ -65,7 +65,7 @@ export const extensions = [
 // Fill only missing slots, so native and WASM builds expose the same IDs.
 if (!hasSubtitles || !installed('ffprobe')) {
   for (const component of wasmMedia({},()=>readFile(new URL(import.meta.resolve('dejavu-fonts-ttf/ttf/DejaVuSans.ttf'))))) {
-    if (installed('ffmpeg') && !(component.category==='video' && ['merge','info','subtitles'].includes(component.name))) continue;
+    if (installed('ffmpeg') && !(component.category==='video' && ['merge','info','subtitles','subtitle-file'].includes(component.name))) continue;
     if (!extensions.some(t=>t.category===component.category && t.name===component.name)) extensions.push(component);
   }
 }

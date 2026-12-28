@@ -1,3 +1,4 @@
+import { captions } from './captions.js';
 import JSZip from 'jszip';
 import { tool, number, choice, string } from './components.js';
 
@@ -13,7 +14,14 @@ export function mediaComponents({ processFiles, readdir, join, readFile, writeFi
     const zip = new JSZip();
     const names = (await readdir(dir)).filter(name => name.startsWith(prefix));
     if (!names.length) throw Error('No pages or frames produced');
-    for (const name of names) zip.file(name, await readFile(join(dir, name)));
+    if (names.length > 5000) throw Error('More than 5,000 frames. Shorten the range or lower the frame rate.');
+    let total = 0;
+    for (const name of names.sort()) {
+      const data = await readFile(join(dir, name));
+      total += data.length;
+      if (total > 256*1024*1024) throw Error('Frames exceed 256 MiB. Shorten the range or lower the frame rate.');
+      zip.file(name, data);
+    }
     return { type: 'binary', mimeType: 'application/zip', data: await zip.generateAsync({ type: 'uint8array' }) };
   }
 
@@ -30,6 +38,26 @@ export function mediaComponents({ processFiles, readdir, join, readFile, writeFi
       return { type, data: await readFile(join(dir, out)), mimeType: types[format] };
     }), params, category, type, multi);
   };
+  function subtitleTool(file) {
+    return tool(file ? 'video/subtitle-file' : 'video/subtitles',
+      file ? 'Burn captions from a video followed by an SRT or WebVTT file' : 'Burn pasted SRT or WebVTT captions into video',
+      (input,p) => {
+        if (file && (input.files?.length!==2 || input.files[0].type!=='video')) throw Error('Select video then captions');
+        const srt = captions(file ? input.files[1].data : p.srt, p.offset);
+        return processFiles(file ? input.files[0] : input, async (dir,files,command) => {
+          await writeFile(join(dir,'captions.srt'),srt);
+          // libass force_style follows legacy SSA alignment numbering.
+          const align = {bottom:2,center:10,top:6}[p.position];
+          const style = 'FontSize='+p.size+',Alignment='+align+',Outline=1';
+          await command('ffmpeg',['-nostdin','-v','error',...inputFlags,'-i',files[0],
+            '-vf', "subtitles=captions.srt:force_style='"+style+"'",'-c:a','aac','out.mp4']);
+          return { type:'video',mimeType:'video/mp4',data:await readFile(join(dir,'out.mp4')) };
+        });
+      },[...(file ? [] : [{...string('srt'),multiline:true}]),
+        {...number('offset',0,-86400,86400),description:'Shift captions in seconds. Positive values delay them.'},
+        number('size',18,6,96),choice('position','bottom','center','top')],
+      file ? ['video','text','binary'] : 'video','video',file);
+  }
   const trim = [number('start', 0, 0), number('duration', 10, 0.001)];
   const speed = [number('factor', 1.5, .5, 2)];
   return [
@@ -93,12 +121,7 @@ export function mediaComponents({ processFiles, readdir, join, readFile, writeFi
             ['-map','1:a:0','-af','apad']),'-shortest','out.mp4']);
         return { type:'video',mimeType:'video/mp4',data:await readFile(join(dir,'out.mp4')) };
       }),[choice('mode','replace','mix')],['video','audio'],'video',true),
-    tool('video/subtitles','Burn SRT captions into video. Supply SRT text with line breaks.',
-      (input,p) => processFiles(input,async (dir,files,command) => {
-        await writeFile(join(dir,'captions.srt'),p.srt);
-        await command('ffmpeg',['-nostdin','-v','error',...inputFlags,'-i',files[0],'-vf','subtitles=captions.srt','-c:a','aac','out.mp4']);
-        return { type:'video',mimeType:'video/mp4',data:await readFile(join(dir,'out.mp4')) };
-      }),[{...string('srt'),multiline:true}],'video'),
+    subtitleTool(false), subtitleTool(true),
     ...(!mobile ? [tool('text/speech','Synthesize spoken English as WAV with the FFmpeg Flite filter',
       (input,p) => processFiles(input,async (dir,_,command) => {
         await command('ffmpeg',['-nostdin','-v','error','-f','lavfi','-i','flite=textfile=source0:voice='+p.voice,'speech.wav']);
@@ -116,7 +139,14 @@ export function mediaComponents({ processFiles, readdir, join, readFile, writeFi
     media('video/crop', 'Crop a video in pixels', p => ['-vf', 'crop=' + [p.width,p.height,p.left,p.top].join(':')],
       [number('width',640,2), number('height',360,2), number('left',0,0), number('top',0,0)]),
     media('video/gif', 'Create an animated GIF', p => ['-vf','fps=' + p.fps + ',scale=480:-1','-an'], [number('fps',10,1,30)], 'gif'),
-    media('video/frames', 'Export frames as a ZIP', p => ['-vf','fps=' + p.fps,'-frames:v','500'], [number('fps',1,.01,30),choice('image','jpg','png')], 'zip'),
+    media('video/frames', 'Export a time range as a ZIP of up to 5,000 frames (256 MiB)', p => {
+      if (p.end && p.end<=p.start) throw Error('Frame range must end after it starts');
+      const trim = 'trim=start='+p.start+(p.end ? ':end='+p.end : '');
+      return ['-vf',trim+',setpts=PTS-STARTPTS,fps='+p.fps+':round=up',
+        '-frames:v','5001',...(p.image==='jpg'?['-q:v',String(Math.round(31-p.quality*0.29))]:[])];
+    }, [number('fps',1,.01,60),choice('image','jpg','png'),number('start',0,0),
+      {...number('end',0,0),description:'End in seconds, 0 for the entire clip'},
+      {...number('quality',90,1,100),description:'JPEG quality'}], 'zip'),
     media('image/gif', 'Animate matching-size images in selection order', (p, files) => [
       '-filter_complex', files.map((_, i) => '[' + i + ':v]loop=loop=' + (p.frames-1) +
         ':size=1,setpts=N/25/TB[v' + i + '];').join('') + files.map((_,i) => '[v' + i + ']').join('') +

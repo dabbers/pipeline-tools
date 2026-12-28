@@ -177,3 +177,35 @@ test('raster compression and PDF image formats',async()=>{
   const zip=await JSZip.loadAsync((await step('pdf/images',doc,{format:'jpg'})).data);
   assert.ok(zip.file('page-1.jpg'));
 });
+
+test('timed frame ZIP contains the requested portion and rejects invalid ranges',{skip:!installed('ffmpeg')},async()=>{
+  const input={mimeType:'video/mp4',data:execFileSync('ffmpeg',['-v','error','-f','lavfi','-i',
+    'color=red:size=96x64:duration=1:rate=10','-f','lavfi','-i','color=blue:size=96x64:duration=1:rate=10',
+    '-filter_complex','[0:v][1:v]concat=n=2:v=1:a=0','-movflags','frag_keyframe+empty_moov','-f','mp4','pipe:1'])};
+  const result=await step('video/frames',input,{start:1,end:1.6,fps:5,image:'png'});
+  const zip=await JSZip.loadAsync(result.data);
+  assert.equal(Object.keys(zip.files).length,3);
+  for (const name of Object.keys(zip.files)) {
+    const frame=sharp(await zip.file(name).async('nodebuffer'));
+    const {data,info}=await frame.raw().toBuffer({resolveWithObject:true});
+    assert.equal(info.width,96);
+    assert.ok(data[2]>240 && data[0]<10);
+  }
+  await assert.rejects(step('video/frames',input,{start:1,end:0.5}),{message:/range/});
+});
+
+test('WebVTT upload shifts cues and paints only the top of the selected frames',{skip:!installed('ffmpeg')},async()=>{
+  const video={mimeType:'video/mp4',data:execFileSync('ffmpeg',['-v','error','-f','lavfi','-i',
+    'color=size=240x180:duration=2','-movflags','frag_keyframe+empty_moov','-f','mp4','pipe:1'])};
+  const vtt={mimeType:'text/vtt',data:Buffer.from('WEBVTT\r\n\r\ncue1\r\n00:00.000 --> 00:00.800 align:center\r\nHello\r\n')};
+  const output=await step('video/subtitle-file',[video,vtt],{position:'top',size:32,offset:1});
+  const frame=time=>execFileSync('ffmpeg',['-v','error','-i','pipe:0','-ss',time,'-frames:v','1',
+    '-f','rawvideo','-pix_fmt','gray','pipe:1'],{input:output.data});
+  const early=frame('0.4'), late=frame('1.4');
+  assert.equal(early.length,240*180);
+  assert.ok(early.every(pixel=>pixel<50));
+  assert.ok(late.subarray(0,240*90).some(pixel=>pixel>160));
+  assert.ok(late.subarray(240*90).every(pixel=>pixel<50));
+  await assert.rejects(step('video/subtitles',video,{srt:'invalid'}),{message:/timestamps/});
+  await assert.rejects(step('video/subtitle-file',[video,vtt],{offset:-1}),{message:/No captions/});
+});

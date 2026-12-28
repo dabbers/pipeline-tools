@@ -17,11 +17,11 @@ export function wasmMedia(options={}, loadFont) {
       const names = files.map((_,i)=>'source'+i);
       for (const [i,file] of files.entries()) await worker.writeFile(names[i],bytes(file.data));
       const command = async (name,args)=>{
-        const captions = args.indexOf('subtitles=captions.srt');
+        const captions = args.findIndex(arg=>arg.startsWith('subtitles=captions.srt:'));
         if (captions >= 0) {
           await worker.createDir('/fonts');
           await worker.writeFile('/fonts/DejaVuSans.ttf',bytes(await loadFont()));
-          args[captions] += ":fontsdir=/fonts:force_style='FontName=DejaVu Sans'";
+          args[captions] = args[captions].replace(":force_style='",":fontsdir=/fonts:force_style='FontName=DejaVu Sans,");
         }
         if (name==='ffprobe') {
           const status = await worker.ffprobe([...args,'-o','probe.txt'],30000);

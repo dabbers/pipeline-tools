@@ -1,3 +1,5 @@
+import JSZip from 'jszip';
+import sharp from 'sharp';
 import { PDFDocument } from 'pdf-lib';
 import { raster } from '../shared/documents.js';
 import archives from '../test/archives.json' with {type:'json'};
@@ -94,10 +96,20 @@ try {
         const image=new File([blob],'text.png',{type:'image/png'});
         const ocr=await run(image,[['image/ocr']]);
         const gif=await run(image,[['image/gif']]);
-        return [pdf.data,ocr.data.trim(),gif.mimeType,gif.data.slice(0,4)];
+        const clip=new File([Uint8Array.from(atob(gif.data),c=>c.charCodeAt(0))],'clip.mp4',{type:'video/mp4'});
+        const frames=await run(clip,[
+          ['video/subtitles',{srt:'WEBVTT\n\n00:00.000 --> 00:01.000\nHello',size:48,position:'top'}],
+          ['video/frames',{start:0.04,end:0.24,fps:5,image:'png'}]
+        ]);
+        return [pdf.data,ocr.data.trim(),gif.mimeType,gif.data.slice(0,4),frames.data];
       },archives);
+      const frames=await JSZip.loadAsync(results.pop(),{base64:true});
+      assert.equal(Object.keys(frames.files).length,1);
+      const pixels=await sharp(await frames.file('frame-000001.png').async('nodebuffer'))
+        .extract({left:210,top:0,width:80,height:28}).greyscale().raw().toBuffer();
+      assert.ok(pixels.some(pixel=>pixel<180),'Caption outline should appear above the original text');
       assert.deepEqual(results,['Hello','HELLO','image/gif','R0lG']);
-      console.log('Offline PDF password, OCR and GIF passed');
+      console.log('Offline PDF password, OCR, GIF, captions and frame export passed');
     }
     await page.click('.flow-menu summary');
     await page.click('#newPipelineBtn');

@@ -125,6 +125,7 @@ enum PipelineRunner {
         case "image.make-gif": try ImageTools.makeGIF(step, values)
         case "video.join": try await VideoTools.join(step, values, progress: progress)
         case "audio.join": try await AudioTools.join(step, values, progress: progress)
+        case "file.duplicates", "file.storage": try FileTools.report(step, values)
         case "file.zip": try FileTools.zip(step, values)
         default: throw PipelineError.failed("Unknown tool \(step.toolID).")
         }

@@ -1,4 +1,5 @@
 import AVFoundation
+import CryptoKit
 import Compression
 import ImageIO
 import PDFKit
@@ -24,6 +25,41 @@ enum FileTools {
             return (value.stem == "output" ? "text" : value.stem) + "." + (ext.isEmpty ? "txt" : ext)
         }
         return url.pathExtension.isEmpty ? value.stem : "\(value.stem).\(url.pathExtension)"
+    }
+
+    static func report(_ step: Step, _ values: [PipeValue]) throws -> PipeValue {
+        struct Entry: Encodable { let name: String; let bytes: UInt64 }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        let data: Data
+        if step.toolID == "file.storage" {
+            let entries = try values.map { value -> Entry in
+                let size: UInt64
+                if let url = value.url {
+                    let handle = try FileHandle(forReadingFrom: url)
+                    defer { try? handle.close() }
+                    size = try handle.seekToEnd()
+                } else { size = UInt64(value.text?.utf8.count ?? 0) }
+                return Entry(name: fileName(of: value), bytes: size)
+            }
+            data = try encoder.encode(entries.sorted { $0.bytes > $1.bytes })
+        } else {
+            var groups = [SHA256.Digest: [Int]]()
+            for (index, value) in values.enumerated() {
+                var hash = SHA256()
+                if let url = value.url {
+                    let handle = try FileHandle(forReadingFrom: url)
+                    defer { try? handle.close() }
+                    while let chunk = try handle.read(upToCount: 1024 * 1024), !chunk.isEmpty {
+                        try Task.checkCancellation()
+                        hash.update(data: chunk)
+                    }
+                } else { hash.update(data: try value.data()) }
+                groups[hash.finalize(), default: []].append(index + 1)
+            }
+            data = try encoder.encode(groups.values.filter { $0.count > 1 }.sorted { $0[0] < $1[0] })
+        }
+        return .text(String(decoding: data, as: UTF8.self))
     }
 
     // MARK: Rename

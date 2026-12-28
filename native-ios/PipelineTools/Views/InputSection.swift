@@ -1,7 +1,9 @@
 import SwiftUI
+import VisionKit
 
 struct InputSection: View {
     @Environment(PipelineModel.self) private var model
+    @State private var scanning = false
     @Binding var showPhotos: Bool
     @Binding var showFiles: Bool
     @Binding var showURL: Bool
@@ -82,6 +84,18 @@ struct InputSection: View {
             }
         }
         .disabled(model.isRunning)
+        .fullScreenCover(isPresented: $scanning) {
+            PageScanner { result in
+                scanning = false
+                switch result {
+                case .success(let pages):
+                    Task { await model.setInput(fileURLs: pages, append: true) }
+                case .failure(let error):
+                    model.errorMessage = error.localizedDescription
+                }
+            }
+            .ignoresSafeArea()
+        }
         .onChange(of: model.acceptedInput, initial: true) { model.alignInputMode() }
     }
 
@@ -96,6 +110,9 @@ struct InputSection: View {
     @ViewBuilder
     private var sourceButtons: some View {
         let photos = model.accepts(any: [.image, .video])
+        if model.accepts(any: [.image]), VNDocumentCameraViewController.isSupported {
+            Button("Scan Document", systemImage: "doc.viewfinder") { scanning = true }
+        }
         if photos, Capture.camera.isAvailable {
             Button(Self.cameraTitle(model.acceptedInput), systemImage: "camera") { onCapture(.camera) }
         }
@@ -107,6 +124,49 @@ struct InputSection: View {
         }
         Button("Browse Files", systemImage: "folder") { showFiles = true }
         Button("Fetch from URL", systemImage: "link") { showURL = true }
+    }
+}
+
+/// Import corrected pages in camera order, one temporary file at a time.
+private struct PageScanner: UIViewControllerRepresentable {
+    let complete: (Result<[URL], Error>) -> Void
+    func makeCoordinator() -> Coordinator { Coordinator(complete) }
+    func makeUIViewController(context: Context) -> VNDocumentCameraViewController {
+        let camera = VNDocumentCameraViewController()
+        camera.delegate = context.coordinator
+        return camera
+    }
+    func updateUIViewController(_ controller: VNDocumentCameraViewController, context: Context) {}
+
+    final class Coordinator: NSObject, VNDocumentCameraViewControllerDelegate {
+        let complete: (Result<[URL], Error>) -> Void
+        init(_ complete: @escaping (Result<[URL], Error>) -> Void) { self.complete = complete }
+
+        func documentCameraViewControllerDidCancel(_ controller: VNDocumentCameraViewController) {
+            complete(.success([]))
+        }
+        func documentCameraViewController(_ controller: VNDocumentCameraViewController, didFailWithError error: Error) {
+            complete(.failure(error))
+        }
+        func documentCameraViewController(_ controller: VNDocumentCameraViewController, didFinishWith scan: VNDocumentCameraScan) {
+            var pages = [URL]()
+            do {
+                for index in 0..<scan.pageCount {
+                    try autoreleasepool {
+                        guard let data = scan.imageOfPage(at: index).jpegData(compressionQuality: 0.92) else {
+                            throw PipelineError.failed("Could not encode scanned page.")
+                        }
+                        let url = Temp.url(ext: "jpg", prefix: "scan-\(index + 1)")
+                        try data.write(to: url, options: .atomic)
+                        pages.append(url)
+                    }
+                }
+                complete(.success(pages))
+            } catch {
+                for url in pages { try? FileManager.default.removeItem(at: url) }
+                complete(.failure(error))
+            }
+        }
     }
 }
 

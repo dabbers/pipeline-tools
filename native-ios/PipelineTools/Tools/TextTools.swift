@@ -40,6 +40,21 @@ enum TextTools {
 
     private static func transform(_ step: Step, _ input: String) throws -> String {
         switch step.toolID {
+        case "text.unicode":
+            return input.unicodeScalars.map { String($0) + String(format: " U+%04X", $0.value) }.joined(separator: "\n")
+        case "text.clean-link":
+            guard var url = URLComponents(string: input.trimmingCharacters(in: .whitespacesAndNewlines)),
+                  ["https", "http"].contains(url.scheme?.lowercased() ?? ""), url.host != nil else {
+                throw PipelineError.failed("Enter a web link.")
+            }
+            // Keep percent escapes, duplicate fields and ordering on unrelated parameters.
+            let kept = url.percentEncodedQueryItems?.filter { item in
+                let key = (item.name.removingPercentEncoding ?? item.name).lowercased()
+                return !key.hasPrefix("utm_") && !["fbclid", "gclid", "msclkid"].contains(key)
+            } ?? []
+            url.percentEncodedQueryItems = kept.isEmpty ? nil : kept
+            guard let result = url.string else { throw PipelineError.failed("Invalid web link.") }
+            return result
         case "text.extract": return try extract(step, input)
         case "text.lines": return lines(step["operation"], input)
         case "text.filter-lines": return try filterLines(step, input)

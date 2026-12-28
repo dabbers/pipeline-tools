@@ -65,7 +65,7 @@ struct Step: Identifiable, Codable, Equatable {
     }
 
     func double(_ key: String) -> Double? { Double(self[key].trimmingCharacters(in: .whitespaces)) }
-    func int(_ key: String) -> Int? { double(key).map { Int($0) } }
+    func int(_ key: String) -> Int? { double(key).flatMap { Int(exactly: $0.rounded(.towardZero)) } }
     func bool(_ key: String) -> Bool { self[key] == "true" }
 
     /// How the step reads in the pipe string, e.g. `compress medium hevc`.
@@ -93,7 +93,7 @@ enum ToolRegistry {
 
     /// Steps that merge every input into a single result.
     static let combining: Set<String> = [
-        "pdf.create", "image.stack", "image.join", "image.make-gif", "video.join", "audio.join", "file.zip",
+        "pdf.create", "image.stack", "image.join", "image.make-gif", "video.join", "audio.join", "file.zip", "file.duplicates", "file.storage",
     ]
 
     /// Steps that hand their input on as the same kind of thing.
@@ -428,6 +428,10 @@ enum ToolRegistry {
              in: [.text], out: .text, [
                 choice("style", "Style", ["title", "sentence", "camel", "snake", "kebab"]),
              ]),
+        Tool(.text, "clean-link", "Strip tracking parameters from a web link", symbol: "link",
+             in: [.text], out: .text),
+        Tool(.text, "unicode", "Inspect Unicode scalars and code points", symbol: "character.cursor.ibeam",
+             in: [.text], out: .text),
         Tool(.text, "count", "Count words, lines, sentences or paragraphs", symbol: "number",
              in: [.text], out: .text, [
                 choice("unit", "Count", ["words", "lines", "sentences", "paragraphs"]),
@@ -452,6 +456,10 @@ enum ToolRegistry {
              ]),
 
         // MARK: Files
+        Tool(.file, "duplicates", "Group identical inputs by selection number", symbol: "doc.on.doc",
+             in: DataType.all, out: .text),
+        Tool(.file, "storage", "Rank inputs by size in bytes", symbol: "internaldrive",
+             in: DataType.all, out: .text),
         Tool(.file, "zip", "Put all inputs into one ZIP archive", symbol: "doc.zipper",
              in: DataType.all, out: .binary, [
                 text("name", "Archive name", "Archive"),

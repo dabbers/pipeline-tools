@@ -429,7 +429,7 @@ class PipelineApp {
       
       const toggle=stepDiv.querySelector('.step-title');
       const content=stepDiv.querySelector('.step-content');
-      if (index===0 && ['pdf/ink','pdf/redact','image/annotate','image/redact'].includes(step.tool))
+      if (index===0 && ['pdf/add-field','pdf/ink','pdf/redact','image/annotate','image/redact'].includes(step.tool))
         attachMarkup(this,step,content);
       const refresh=()=>{
         stepDiv.querySelector('.chips').replaceChildren(...this.settings(step).map(value=>{

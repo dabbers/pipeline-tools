@@ -134,6 +134,28 @@ try {
     const bytes=Buffer.from(await page.evaluate(()=>app.lastResult.data),'base64');
     await raster(bytes,1,({data},i)=>assert.equal(data[4*20100],i===2?0:255));
     console.log('PDF page selection and pointer redaction passed');
+    await page.click('.flow-menu summary');
+    await page.click('#newPipelineBtn');
+    await page.setInputFiles('#fileInput',{name:'flat.pdf',mimeType:'application/pdf',buffer:Buffer.from(await doc.save())});
+    await page.click('#addStepBtn');
+    await page.fill('#catalogSearch','add-field');
+    await page.click('[data-id="pdf/add-field"]');
+    await page.click('.step-title');
+    await page.click('.markup-open');
+    const sheet=await page.locator('.markup-dialog canvas').boundingBox();
+    await page.mouse.move(sheet.x+sheet.width*.15,sheet.y+sheet.height*.2);
+    await page.mouse.down();
+    await page.mouse.move(sheet.x+sheet.width*.85,sheet.y+sheet.height*.4,{steps:4});
+    await page.mouse.up();
+    await page.click('.markup-dialog [value=done]');
+    await page.fill('[data-param="value"]','Jane');
+    await page.click('#executeBtn');
+    await page.waitForSelector('#outputArea embed');
+    const filled=await PDFDocument.load(Buffer.from(await page.evaluate(()=>app.lastResult.data),'base64'));
+    const field=filled.getForm().getTextField('Field1');
+    assert.equal(field.getText(),'Jane');
+    assert.ok(Math.abs(field.acroField.getWidgets()[0].getRectangle().x-30)<3);
+    console.log('Flat PDF field placement and value passed');
     await page.close();
   }
 } finally {

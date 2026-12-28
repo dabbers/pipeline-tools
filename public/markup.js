@@ -1,12 +1,13 @@
 // A preview only reads the selected local file. The action stores geometry,
 // so changing a mark doesn't create another copy of the source document.
 function attachMarkup(app,step,content) {
-  const redact=step.tool.endsWith('/redact');
+  const place=step.tool==='pdf/add-field';
+  const redact=place || step.tool.endsWith('/redact');
   const pdf=step.tool.startsWith('pdf/');
   const field=content.querySelector('[data-param="'+(redact?'regions':'strokes')+'"]');
   const open=document.createElement('button');
   open.className='btn btn-secondary markup-open';
-  open.textContent=redact?'Mark regions':pdf?'Draw signature':'Annotate image';
+  open.textContent=place?'Place field':redact?'Mark regions':pdf?'Draw signature':'Annotate image';
   content.prepend(open);
   open.onclick=async()=>{
     const file=(app.inputFiles.get(step.input?.fileId)??app.inputFiles.values().next().value)?.file;
@@ -15,8 +16,14 @@ function attachMarkup(app,step,content) {
       return alert('Turn off batch mode to mark a single file.');
     open.disabled=true;
     try {
-      const value=await markup(file,pdf,redact,field.value.trim()?JSON.parse(field.value):[]);
-      if (value) {
+      const value=await markup(file,pdf,redact,!place && field.value.trim()?JSON.parse(field.value):[],place);
+      if (place && value) {
+        for (const [key,n] of Object.entries(value[0])) {
+          const param=content.querySelector('[data-param="'+key+'"]');
+          param.value=n;
+          param.dispatchEvent(new Event('change'));
+        }
+      } else if (value) {
         field.value=JSON.stringify(value);
         field.dispatchEvent(new Event('change'));
       }
@@ -25,7 +32,7 @@ function attachMarkup(app,step,content) {
   };
 }
 
-async function markup(file,pdf,redact,marks) {
+async function markup(file,pdf,redact,marks,place=false) {
   const dialog=document.createElement('dialog');
   dialog.className='markup-dialog';
   dialog.innerHTML=`<div class="markup-bar">
@@ -42,7 +49,7 @@ async function markup(file,pdf,redact,marks) {
   color.value=pdf?'#142e6a':'#ed3030';
   size.value=pdf?2:5;
   color.hidden=size.hidden=redact;
-  dialog.querySelector('p').textContent=redact?'Drag boxes over sensitive areas. Review the exported file before sharing.':'Draw with a finger, stylus or mouse.';
+  dialog.querySelector('p').textContent=place?'Drag a box for the new field. A new box replaces the previous one.':redact?'Drag boxes over sensitive areas. Review the exported file before sharing.':'Draw with a finger, stylus or mouse.';
   const background=document.createElement('canvas');
   const bg=background.getContext('2d');
   let library,doc,width,height,count=1,page=1,pending,anchor,pointer;
@@ -53,7 +60,7 @@ async function markup(file,pdf,redact,marks) {
     for(const item of pending?[...marks,pending]:marks) {
       if (pdf && item.page!==page) continue;
       if (redact) {
-        ctx.fillStyle='black';
+        ctx.fillStyle=place?'#2088f877':'black';
         ctx.fillRect(item.left,item.top,item.width,item.height);
       } else {
         ctx.beginPath();
@@ -122,7 +129,8 @@ async function markup(file,pdf,redact,marks) {
   canvas.onpointerup=e=>{
     if (!pending || e.pointerId!==pointer) return;
     canvas.onpointermove(e);
-    if (!redact || (pending.width>0 && pending.height>0)) marks.push(pending);
+    if (place && pending.width>=5 && pending.height>=5) marks.splice(0,marks.length,pending);
+    if (!place && (!redact || (pending.width>0 && pending.height>0))) marks.push(pending);
     pending=null;
     redraw();
   };

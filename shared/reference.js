@@ -36,7 +36,7 @@ export const reference = [
   ["Mac", "Images", "Watermark", "image/watermark,pdf/watermark"],
   ["Mac", "Docs", "Scan Document", "@scan"],
   ["Mac", "Docs", "Redact PDF", "pdf/redact,pdf/redact-text"],
-  ["Mac", "Docs", "Fill & Flatten Forms", "pdf/fill"],
+  ["Mac", "Docs", "Fill & Flatten Forms", "pdf/fill,pdf/add-field,pdf/form-fields"],
   ["Mac", "Docs", "Make PDF Searchable", "pdf/searchable"],
   ["Mac", "Docs", "PDF to Word", "pdf/word"],
   ["Mac", "Docs", "Sign PDF", "pdf/sign,pdf/ink"],

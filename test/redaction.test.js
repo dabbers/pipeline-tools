@@ -83,3 +83,41 @@ test('freehand ink draws continuous strokes and rejects invalid points',async()=
   line.points.push([52,6]);
   await assert.rejects(apply('image/annotate',input,params()),e=>e.message.includes('outside image'));
 });
+
+test('turn rotated flat pages into fillable forms and preserve visual field positions',async()=>{
+  const doc=await PDFDocument.create();
+  for (const angle of [0,90,180,270]) {
+    const page=doc.addPage([300,220]);
+    page.setCropBox(20,10,230,190);
+    page.setRotation(degrees(angle));
+  }
+  let result=await doc.save();
+  for (let page=1;page<=4;page++) {
+    const box={page,left:10,top:30,width:100,height:20};
+    result=await apply('pdf/add-field',result,{...box,name:'name'+page});
+    result=await apply('pdf/add-field',result,{...box,kind:'checkbox',name:'consent'+page,left:130,width:20});
+    result=await apply('pdf/add-field',result,{...box,kind:'label',name:'title',value:'Label',top:8});
+  }
+  const values={};
+  for (let i=1;i<=4;i++) {values['name'+i]='Alice';values['consent'+i]=true;}
+  const editable=await apply('pdf/fill',result,{fields:JSON.stringify(values),output:'editable'});
+  const metadata=await apply('pdf/form-fields',editable,{});
+  assert.doesNotMatch(metadata,/Alice/);
+  assert.equal(JSON.parse(metadata).length,8);
+  assert.equal(JSON.parse(metadata)[1].kind,'checkbox');
+  const form=(await PDFDocument.load(editable)).getForm();
+  assert.equal(form.getTextField('name3').getText(),'Alice');
+  assert.ok(form.getCheckBox('consent2').isChecked());
+  const flat=await apply('pdf/fill',editable,{fields:'{}'});
+  assert.equal((await PDFDocument.load(flat)).getForm().getFields().length,0);
+  await raster(flat,2,({width,data},page)=>{
+    function dark(x,y,w,h) {
+      let count=0;
+      for(let i=x*2;i<(x+w)*2;i++) for(let j=y*2;j<(y+h)*2;j++) if(data[4*(j*width+i)]<100) count++;
+      return count;
+    }
+    assert.ok(dark(10,8,70,18)>30,'Fixed label on '+page);
+    assert.ok(dark(14,33,60,14)>30,'Filled text on '+page);
+    assert.ok(dark(133,33,14,14)>20,'Checkbox on '+page);
+  });
+});

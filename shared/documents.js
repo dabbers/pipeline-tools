@@ -1,3 +1,4 @@
+import { forms } from './forms.js';
 import { inkField, drawSignature } from './ink.js';
 import { erase, eraseMatches, regions, regionsField } from './redaction.js';
 import jpeg from 'jpeg-js';
@@ -142,20 +143,7 @@ export function documents(protect,loadFont) {
       page.drawText(p.signature, { x:p.x, y:p.y, font, size:p.size });
       return save(doc);
     }, [string('signature'),pageNumber,number('x',40,0),number('y',40,0),number('size',24,6,100)], 'pdf'),
-    tool('pdf/fill', 'Fill named PDF fields from a JSON object and flatten the form', async ({ data }, p) => {
-      const doc = await PDFDocument.load(data);
-      const form = doc.getForm();
-      const values = JSON.parse(p.fields);
-      if (!values || typeof values !== 'object' || Array.isArray(values)) throw Error('Expected a JSON object');
-      for (const [key,value] of Object.entries(values)) {
-        const field = form.getField(key);
-        if (typeof value === 'boolean') value ? field.check() : field.uncheck();
-        else if (field.setText) field.setText(String(value));
-        else field.select(String(value));
-      }
-      form.flatten();
-      return save(doc);
-    }, [string('fields')], 'pdf'),
+    ...forms,
     tool('docs/markdown-pdf', 'Typeset Markdown with headings, lists, tables, quotes and code', async ({data}) => pdf(await markdownPDF(data,loadFont)), [], 'text', 'pdf')
   ];
 }

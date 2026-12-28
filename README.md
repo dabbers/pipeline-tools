@@ -73,6 +73,8 @@ Select a local file, add the first action and expand its card. **Mark regions** 
 
 For CLI and MCP, pass `regions` as a JSON string such as `[{"page":1,"left":25,"top":30,"width":80,"height":20}]`. Use visible points for PDFs and pixels for images. The `pdf/redact-text` action takes a literal `query` across the whole document. Use boxes for scanned pages.
 
+For a flat PDF, expand `pdf/add-field` and use **Place field** to select one rectangle. Use `kind` of `text`, `checkbox` or `label`. Add more fields by repeating the action with different names and positions. Use `pdf/form-fields` to inspect form names, then `pdf/fill` with `fields` set to a JSON string such as `{"name":"Jane","consent":true}`. Default output is flattened. Set `output` on the step to `editable` to retain fields.
+
 Use `files/list-zip` and `files/unzip` for ZIP, RAR or 7z. Supply the exact entry name. Use `files/zip-encrypted` to create an AES-256 ZIP. Enter passwords in the offline app or over CLI stdin. The archive file list is visible without a password.
 
 ## Extending the catalog

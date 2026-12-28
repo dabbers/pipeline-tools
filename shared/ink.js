@@ -44,18 +44,20 @@ export function paint(image,json) {
   return image;
 }
 
+export function pagePoint(page,u,v) {
+  const {x,y,width:w,height:h}=page.getCropBox();
+  const angle=(page.getRotation().angle%360+360)%360;
+  const [dx,dy]=({0:[u,h-v],90:[v,u],180:[w-u,v],270:[w-v,h-u]})[angle];
+  if (dx<0 || dy<0 || dx>w || dy>h) throw Error('Position outside page');
+  return {x:x+dx,y:y+dy};
+}
+
 export function drawSignature(doc,json) {
   for (const line of strokes(json)) {
     if (!Number.isInteger(line.page) || line.page<1 || line.page>doc.getPageCount()) throw Error('Page not found');
     const page=doc.getPage(line.page-1);
-    const {x,y,width:w,height:h}=page.getCropBox();
-    const angle=(page.getRotation().angle%360+360)%360;
     const color=rgb(...channels(line.color).map(c=>c/255));
-    const points=line.points.map(([u,v])=>{
-      const [dx,dy]=({0:[u,h-v],90:[v,u],180:[w-u,v],270:[w-v,h-u]})[angle];
-      if (dx<0 || dy<0 || dx>w || dy>h) throw Error('Signature outside page');
-      return {x:x+dx,y:y+dy};
-    });
+    const points=line.points.map(([u,v])=>pagePoint(page,u,v));
     for(const [i,end] of points.entries())
       page.drawLine({start:points[i-1]??end,end,color,thickness:line.size,lineCap:1});
   }

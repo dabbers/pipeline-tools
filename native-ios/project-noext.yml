@@ -17,7 +17,27 @@ targets:
     platform: iOS
     sources:
       - PipelineTools
+      - ../ios/App/App/AppleImage.swift
       - Shared
+    preBuildScripts:
+      - name: Bundle shared PDF forms
+        script: |
+          set -eu
+          cd "$SRCROOT/.."
+          if [ ! -x node_modules/esbuild/bin/esbuild ]; then
+            echo "error: Run npm ci at the Pipeline Tools repository root first"
+            exit 1
+          fi
+          node_modules/esbuild/bin/esbuild apps/native-forms.js --bundle --minify --target=safari17 --outfile="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/native-forms.js"
+        inputFiles:
+          - $(SRCROOT)/../apps/native-forms.js
+          - $(SRCROOT)/../shared/forms.js
+          - $(SRCROOT)/../shared/components.js
+          - $(SRCROOT)/../shared/ink.js
+          - $(SRCROOT)/../package-lock.json
+          - $(SRCROOT)/../node_modules
+        outputFiles:
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/native-forms.js
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.dabbers.PipelineTools

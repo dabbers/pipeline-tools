@@ -1,11 +1,26 @@
 import CoreText
 import PDFKit
+import JavaScriptCore
 import UIKit
 
 enum PDFTools {
     static func run(_ step: Step, on value: PipeValue) throws -> PipeValue {
         switch step.toolID {
-        case "pdf.redact", "pdf.page-numbers", "pdf.watermark": return try overlay(step, value)
+        case "pdf.redact", "pdf.redact-text", "pdf.searchable", "pdf.sign", "pdf.page-numbers", "pdf.watermark":
+            return try overlay(step, value)
+        case "pdf.form-fields", "pdf.add-field", "pdf.fill", "pdf.flatten":
+            return try form(step, value)
+        case "pdf.crop":
+            let document = try open(value)
+            let selected = try pages(step["pages"], count: document.pageCount)
+            for index in selected.isEmpty ? Array(0..<document.pageCount) : Array(selected) {
+                guard let page = document.page(at: index) else { throw PipelineError.failed("Missing page.") }
+                let transform = visibleTransform(page)
+                let size = page.bounds(for: .cropBox).applying(transform).size
+                let rect = try ImageTools.redactionArea(step, in: size)
+                page.setBounds(rect.applying(transform.inverted()), for: .cropBox)
+            }
+            return try write(document)
         case "pdf.create": return try combine(step, [value])
         case "pdf.keep-pages":
             let document = try open(value)
@@ -59,11 +74,111 @@ enum PDFTools {
         return .file(output, type: .pdf)
     }
 
+    // PDFKit can emit visible widgets without an AcroForm catalog. Use the
+    // shared writer for both field creation and updates so other readers can edit them.
+    private static func form(_ step: Step, _ value: PipeValue) throws -> PipeValue {
+        guard let url = value.url, let context = JSContext(),
+              let library = Bundle.main.url(forResource: "native-forms", withExtension: "js") else {
+            throw PipelineError.failed("Missing PDF form component.")
+        }
+        let data = try Data(contentsOf: url, options: .mappedIfSafe)
+        guard data.count <= 32 * 1024 * 1024 else { throw PipelineError.failed("PDF forms are limited to 32 MiB.") }
+        context.evaluateScript(try String(contentsOf: library, encoding: .utf8))
+        var args = Dictionary(uniqueKeysWithValues: (step.tool?.params ?? []).map { ($0.key, step[$0.key]) })
+        var action = String(step.toolID.dropFirst(4))
+        if action == "flatten" {
+            action = "fill"
+            args = ["fields": "{}", "output": "flattened"]
+        } else if action == "fill" {
+            let name = step["name"]
+            guard !name.isEmpty else { throw PipelineError.failed("Enter a field name.") }
+            var answer: Any = step["value"]
+            if step["kind"] == "checkbox" {
+                switch step["value"].lowercased() {
+                case "true", "yes", "1": answer = true
+                case "false", "no", "0": answer = false
+                default: throw PipelineError.failed("Use yes or no for checkboxes.")
+                }
+            }
+            let json = try JSONSerialization.data(withJSONObject: [name: answer])
+            args = ["fields": String(decoding: json, as: UTF8.self), "output": "editable"]
+        }
+        context.objectForKeyedSubscript("processForm")?.call(withArguments: [data.base64EncodedString(), action, args])
+        if let error = context.exception ?? context.objectForKeyedSubscript("failure"), !error.isUndefined {
+            throw PipelineError.failed(error.toString() ?? "PDF form error.")
+        }
+        guard let result = context.objectForKeyedSubscript("output"), result.isString, let output = result.toString() else {
+            throw PipelineError.failed("The PDF form could not be processed.")
+        }
+        if action == "form-fields" { return .text(output) }
+        guard let bytes = Data(base64Encoded: output) else { throw PipelineError.failed("Invalid PDF output.") }
+        let file = Temp.url(ext: "pdf")
+        try bytes.write(to: file, options: .atomic)
+        return .file(file, type: .pdf)
+    }
+
+    // Map bottom-left PDF points to the visible top-left editor coordinates.
+    private static func visibleTransform(_ page: PDFPage) -> CGAffineTransform {
+        let box = page.bounds(for: .cropBox)
+        switch (page.rotation % 360 + 360) % 360 {
+        case 90: return .init(a: 0, b: 1, c: 1, d: 0, tx: -box.minY, ty: -box.minX)
+        case 180: return .init(a: -1, b: 0, c: 0, d: 1, tx: box.maxX, ty: -box.minY)
+        case 270: return .init(a: 0, b: -1, c: -1, d: 0, tx: box.maxY, ty: box.maxX)
+        default: return .init(a: 1, b: 0, c: 0, d: -1, tx: -box.minX, ty: box.maxY)
+        }
+    }
+
+    private static func matches(_ step: Step, in document: PDFDocument) throws -> [Int: [CGRect]] {
+        let term = step["term"]
+        guard !term.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw PipelineError.failed("Enter text to redact.")
+        }
+        var regions = [Int: [CGRect]]()
+        for selection in document.findString(term, withOptions: step.bool("caseSensitive") ? [] : .caseInsensitive) {
+            for line in selection.selectionsByLine() {
+                for page in line.pages {
+                    let box = line.bounds(for: page).intersection(page.bounds(for: .cropBox))
+                    guard !box.isEmpty else { continue }
+                    regions[document.index(for: page), default: []].append(
+                        box.applying(visibleTransform(page)).insetBy(dx: -2, dy: -2))
+                }
+            }
+        }
+        guard !regions.isEmpty else { throw PipelineError.failed("No matching embedded text found.") }
+        return regions
+    }
+
+    private static func addTextLayer(_ bitmap: CGImage, to cg: CGContext, size: CGSize) throws -> Int {
+        let lines = try VisionTools.lines(in: bitmap)
+        for (text, box) in lines where !box.isEmpty {
+            let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: UIFont.systemFont(ofSize: 16)]))
+            var ascent: CGFloat = 0, descent: CGFloat = 0
+            let width = CTLineGetTypographicBounds(line, &ascent, &descent, nil)
+            guard width > 0, ascent + descent > 0 else { continue }
+            cg.saveGState()
+            cg.translateBy(x: box.minX * size.width, y: (1 - box.minY) * size.height)
+            cg.scaleBy(x: box.width * size.width / width, y: -box.height * size.height / (ascent + descent))
+            cg.textMatrix = .identity
+            cg.textPosition = CGPoint(x: 0, y: descent)
+            cg.setTextDrawingMode(.invisible)
+            CTLineDraw(line, cg)
+            cg.restoreGState()
+        }
+        return lines.count
+    }
+
     // Redactions must be composited into the pixels before writing the PDF.
     // Stamps draw over the existing page and keep its text selectable.
     private static func overlay(_ step: Step, _ value: PipeValue) throws -> PipeValue {
         let document = try open(value)
         let selected = Set(try pages(step["pages"], count: document.pageCount))
+        let hidden = step.toolID == "pdf.redact-text" ? try matches(step, in: document) : [:]
+        let signaturePage = step.int("page") ?? 0
+        if step.toolID == "pdf.sign" && (signaturePage < 1 || signaturePage > document.pageCount ||
+            step["signature"].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
+            throw PipelineError.failed("Choose a page and enter a signature.")
+        }
+        var recognized = 0
         let first = step.int("start") ?? 1
         guard first >= 0, first <= 999999, document.pageCount > 0 else {
             throw PipelineError.failed("Invalid page count or starting number.")
@@ -83,13 +198,22 @@ enum PDFTools {
                         let size = page.rotation % 180 == 0 ? box.size : CGSize(width: box.height, height: box.width)
                         let bounds = CGRect(origin: .zero, size: size)
                         context.beginPage(withBounds: bounds, pageInfo: [:])
-                        if step.toolID == "pdf.redact" {
+                        if step.toolID == "pdf.searchable" {
+                            let bitmap = try render(page, dpi: 180)
+                            UIImage(cgImage: bitmap).draw(in: bounds)
+                            recognized += try addTextLayer(bitmap, to: context.cgContext, size: size)
+                            return
+                        }
+                        if step.toolID == "pdf.redact" || step.toolID == "pdf.redact-text" {
                             let bitmap = try render(page, dpi: 144)
                             let pixels = CGSize(width: bitmap.width, height: bitmap.height)
-                            let area = selected.isEmpty || selected.contains(index) ? try ImageTools.redactionArea(step, in: size) : nil
+                            var areas = hidden[index] ?? []
+                            if step.toolID == "pdf.redact" && (selected.isEmpty || selected.contains(index)) {
+                                areas.append(try ImageTools.redactionArea(step, in: size))
+                            }
                             let clean = try ImageTools.draw(size: pixels, opaque: true) { cg in
                                 UIImage(cgImage: bitmap).draw(at: .zero)
-                                if let area {
+                                for area in areas {
                                     let scale = CGAffineTransform(scaleX: pixels.width / size.width, y: pixels.height / size.height)
                                     cg.setFillColor(UIColor.black.cgColor)
                                     cg.fill(area.applying(scale).integral)
@@ -104,6 +228,21 @@ enum PDFTools {
                         cg.scaleBy(x: 1, y: -1)
                         page.draw(with: .cropBox, to: cg)
                         cg.restoreGState()
+                        if step.toolID == "pdf.sign" {
+                            guard index + 1 == signaturePage else { return }
+                            let box = try ImageTools.redactionArea(step, in: size)
+                            let name = step["signature"] as NSString
+                            let attrs: [NSAttributedString.Key: Any] = [.font: UIFont.italicSystemFont(ofSize: 32), .foregroundColor: UIColor.black]
+                            let metrics = name.size(withAttributes: attrs)
+                            let scale = min(box.width / max(1, metrics.width), box.height / max(1, metrics.height))
+                            cg.saveGState()
+                            cg.clip(to: box)
+                            cg.translateBy(x: box.minX, y: box.midY - metrics.height * scale / 2)
+                            cg.scaleBy(x: scale, y: scale)
+                            name.draw(at: .zero, withAttributes: attrs)
+                            cg.restoreGState()
+                            return
+                        }
                         let watermark = step.toolID == "pdf.watermark"
                         let label = (watermark ? step["text"] : String(first + index)) as NSString
                         guard label.length > 0 else { throw PipelineError.failed("Enter watermark text.") }
@@ -123,6 +262,7 @@ enum PDFTools {
             }
         }
         if let failure { throw failure }
+        if step.toolID == "pdf.searchable" && recognized == 0 { throw PipelineError.failed("No text recognized.") }
         completed = true
         return .file(output, type: .pdf)
     }

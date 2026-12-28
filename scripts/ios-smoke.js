@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import assert from 'node:assert/strict';
 import sharp from 'sharp';
-import { PDFDocument } from 'pdf-lib';
+import { PDFDocument, degrees } from 'pdf-lib';
 
 const [device,app] = process.argv.slice(2);
 if (!device || !app) throw Error('Expected simulator UDID and path to Debug PipelineTools.app');
@@ -26,6 +26,14 @@ const cases = [
   'scan | sheet.png | image.scan-page mode=grayscale',
   'photo | input.png | image.resize width=120 > image.grayscale',
   'document | text:First,text:Second | pdf.create',
+  'form | @document | pdf.add-field name=Person;top=100;left=40;width=200;height=26 > pdf.add-field kind=checkbox;name=Ready;top=150;left=40;width=24;height=24',
+  'fields | @form | pdf.form-fields',
+  'filled | @form | pdf.fill name=Person;value=Taylor > pdf.fill kind=checkbox;name=Ready;value=yes',
+  'flattened | @filled | pdf.flatten',
+  'signed | @document | pdf.sign page=2;signature=Taylor;top=210;left=100;width=160;height=48',
+  'matches | rotate.pdf | pdf.redact-text term=secret',
+  'cropped | rotate.pdf | pdf.crop left=12;top=14;width=100;height=80',
+  'searchable | scan.pdf | pdf.searchable',
   'number | @document | pdf.page-numbers start=27 > pdf.watermark text=Draft',
   'hidden | @document | pdf.redact pages=2;left=30;top=30;width=175;height=70',
   'color | input.png | image.color x=1;y=2',
@@ -40,6 +48,19 @@ const cases = [
   'hevc | clip.mp4 | video.compress quality=high;codec=hevc > video.resize preset=480p',
   'shrink | clip.mp4 | video.compress quality=high;codec=h264 > video.resize preset=480p',
 ];
+const rotation=await PDFDocument.create();
+for (const angle of [0,90,180,270]) {
+  const page=rotation.addPage([300,220]);
+  page.drawText('Secret',{x:60,y:144,size:20});
+  page.drawText('Visible',{x:180,y:60,size:20});
+  page.setCropBox(20,20,260,180);
+  page.setRotation(degrees(angle));
+}
+writeFileSync(join(dir,'rotate.pdf'),await rotation.save());
+const scan=await PDFDocument.create();
+const scanImage=await sharp(Buffer.from('<svg width="600" height="200"><rect width="100%" height="100%" fill="white"/><text x="80" y="140" font-family="Helvetica" font-size="105">HELLO</text></svg>')).png().toBuffer();
+scan.addPage([300,100]).drawImage(await scan.embedPng(scanImage),{width:300,height:100,x:0,y:0});
+writeFileSync(join(dir,'scan.pdf'),await scan.save());
 writeFileSync(join(dir,'sheet.png'),await pagePhoto());
 writeFileSync(join(dir,'cases'),cases.join('\n'));
 await sharp({create:{width:240,height:160,channels:3,background:'red'}}).png().toFile(join(dir,'input.png'));
@@ -79,6 +100,48 @@ for (const photo of files('sequence')) {
   assert.equal(meta.format,'jpeg');
 }
 assert.notDeepEqual(readFileSync(files('sequence')[0]),readFileSync(files('sequence')[2]));
+assert.deepEqual(JSON.parse(bytes('fields')).map(({name,kind})=>[name,kind]),[['Person','text'],['Ready','checkbox']]);
+const filled=(await PDFDocument.load(bytes('filled'))).getForm();
+assert.equal(filled.getTextField('Person').getText(),'Taylor');
+assert.ok(filled.getCheckBox('Ready').isChecked());
+assert.equal((await PDFDocument.load(bytes('flattened'))).getForm().getFields().length,0);
+await raster(bytes('flattened'),1,({data,width},page)=>{
+  if (page!==1) return;
+  const ink=(x,y,w,h)=>{
+    let dark=0;
+    for(let j=y;j<y+h;j++) for(let i=x;i<x+w;i++) if(data[4*(j*width+i)]<160) dark++;
+    return dark;
+  };
+  assert.ok(ink(43,103,175,20)>50,'Missing flattened text');
+  assert.ok(ink(43,153,18,18)>10,'Missing flattened check');
+});
+assert.match(await extract(bytes('signed')),/Second[\s\S]*Taylor/);
+assert.equal((await extract(bytes('matches'))).trim(),'');
+const redactedCenters=[[70,48],[132,70],[190,132],[48,190]];
+const visibleCenters=[[185,132],[48,185],[75,48],[132,75]];
+await raster(bytes('matches'),1,({data,width,height},page)=>{
+  const [x,y]=redactedCenters[page-1];
+  const [vx,vy]=visibleCenters[page-1];
+  assert.equal(width,page%2 ? 260:180);
+  assert.equal(height,page%2 ? 180:260);
+  let ink=0;
+  for(let j=-6;j<7;j++) for(let i=-6;i<7;i++) {
+    assert.ok(data[4*((y+j)*width+x+i)]<15,'Uncovered match on rotation '+(page-1)*90);
+    if (data[4*((vy+j)*width+vx+i)]<160) ink++;
+  }
+  assert.ok(ink>5 && ink<150,'Missing or covered adjacent text on page '+page);
+});
+const cropBoxes=(await PDFDocument.load(bytes('cropped'))).getPages().map(page=>page.getCropBox());
+assert.deepEqual(cropBoxes,[[32,106,100,80],[34,32,80,100],[168,34,100,80],[186,88,80,100]].map(([x,y,width,height])=>({x,y,width,height})));
+assert.equal((await extract(await scan.save())).trim(),'');
+assert.match(await extract(bytes('searchable')),/HELLO/);
+let original;
+await raster(await scan.save(),1,image=>{original=image.data;});
+await raster(bytes('searchable'),1,({data})=>{
+  assert.equal(data.length,original.length);
+  const error=data.reduce((n,v,i)=>n+Math.abs(v-original[i]),0)/data.length;
+  assert.ok(error<4,'Searchable layer changed visible page by '+error);
+});
 const stamped=await extract(bytes('number'));
 for (const word of ['First','Second','27','28','Draft']) assert.ok(stamped.includes(word),stamped);
 assert.equal((await extract(bytes('hidden'))).trim(),'');

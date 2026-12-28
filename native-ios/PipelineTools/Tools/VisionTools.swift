@@ -5,12 +5,20 @@ import Vision
 /// Image understanding done on the device with the Vision framework.
 enum VisionTools {
     static func text(in image: CGImage, fast: Bool = false) throws -> String {
+        try lines(in: image, fast: fast).map(\.text).joined(separator: "\n")
+    }
+
+    static func lines(in image: CGImage, fast: Bool = false) throws -> [(text: String, bounds: CGRect)] {
         let request = VNRecognizeTextRequest()
+        prepare(request)
         request.recognitionLevel = fast ? .fast : .accurate
         request.usesLanguageCorrection = true
         request.automaticallyDetectsLanguage = true
         try VNImageRequestHandler(cgImage: image).perform([request])
-        return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
+        return (request.results ?? []).compactMap { result in
+            guard let text = result.topCandidates(1).first?.string else { return nil }
+            return (text, result.boundingBox)
+        }
     }
 
     /// The Simulator has no neural engine or GPU for Vision, so its requests are kept on the CPU there.

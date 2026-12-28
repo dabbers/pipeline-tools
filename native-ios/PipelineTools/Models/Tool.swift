@@ -335,6 +335,28 @@ enum ToolRegistry {
         // MARK: PDF
         Tool(.pdf, "redact", "Erase an area in points from the top left. Rebuilds all pages as images. Review before sharing.",
              symbol: "rectangle.fill", in: [.pdf], out: .pdf, region + [text("pages", "Pages", hint: "all, or 1-3,5")]),
+        Tool(.pdf, "redact-text", "Erase matching embedded text. Scans and form values aren’t searched. Review the result before sharing.",
+             symbol: "text.magnifyingglass", in: [.pdf], out: .pdf, [
+                text("term", "Find"), toggle("caseSensitive", "Match case"),
+             ]),
+        Tool(.pdf, "crop", "Set the visible area in points from the top left. Hidden content remains in the file.",
+             symbol: "crop", in: [.pdf], out: .pdf, region + [text("pages", "Pages", hint: "all, or 1-3,5")]),
+        Tool(.pdf, "searchable", "Read scanned pages with Vision and add an invisible text layer",
+             symbol: "doc.text.viewfinder", in: [.pdf], out: .pdf),
+        Tool(.pdf, "form-fields", "List PDF field names, types and choices", symbol: "list.bullet.rectangle",
+             in: [.pdf], out: .text),
+        Tool(.pdf, "add-field", "Place an editable text field or checkbox on a page",
+             symbol: "rectangle.and.pencil.and.ellipsis", in: [.pdf], out: .pdf, [
+                choice("kind", "Type", ["text", "checkbox"]), text("name", "Field name"), number("page", "Page", "1"),
+             ] + region),
+        Tool(.pdf, "fill", "Fill a named text field or checkbox. Use yes or no for checkboxes.",
+             symbol: "pencil", in: [.pdf], out: .pdf, [choice("kind", "Type", ["text", "checkbox"]), text("name", "Field name"), text("value", "Value")]),
+        Tool(.pdf, "flatten", "Render the current page appearance into fixed pages with no editable fields",
+             symbol: "doc.on.doc.fill", in: [.pdf], out: .pdf),
+        Tool(.pdf, "sign", "Add a typed visual signature in a box. This doesn’t digitally certify the document.",
+             symbol: "signature", in: [.pdf], out: .pdf, [
+                text("signature", "Name"), number("page", "Page", "1"),
+             ] + region),
         Tool(.pdf, "page-numbers", "Number pages along the bottom", symbol: "number",
              in: [.pdf], out: .pdf, [number("start", "First number", "1")]),
         Tool(.pdf, "watermark", "Stamp text across each page", symbol: "textformat",

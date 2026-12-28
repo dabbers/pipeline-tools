@@ -9,9 +9,7 @@
 /* Begin PBXBuildFile section */
 		005E9D345701991CF1732619 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B2D631375AD245F0894D593 /* ShareViewController.swift */; };
 		1828CCB01D6D2C190259BA93 /* AudioRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE263C0C2A0C07EB11BEE704 /* AudioRecorder.swift */; };
-		217A7812D23DBAA589741508 /* ScreenRecording.swift in Sources */ = {isa = PBXBuildFile; fileRef = 217A7812D23DBAA589741509 /* ScreenRecording.swift */; };
 		1896216B89B0442A6D53A7AF /* VisionTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30DA11E5FE3EB19D6CF0AF44 /* VisionTools.swift */; };
-		217A7812D23DBAA58974150A /* AppleImage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 217A7812D23DBAA58974150B /* AppleImage.swift */; };
 		315C744B0B6A1AB5F5CECCE5 /* Tool.swift in Sources */ = {isa = PBXBuildFile; fileRef = 94BBFF5658E1A4234652F8C5 /* Tool.swift */; };
 		36E3ECC54F3740EAA6027B7F /* FlowIndex.swift in Sources */ = {isa = PBXBuildFile; fileRef = B5C70430CAF4B2BB83131762 /* FlowIndex.swift */; };
 		378F8C5956ECDBAD71CDEDC6 /* TextTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58C0BF993E781F2E1A588A87 /* TextTools.swift */; };
@@ -34,12 +32,14 @@
 		C0481D7E6C3A34A8D9196D31 /* FlowIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0FD2E91B46CC2DA513409758 /* FlowIntents.swift */; };
 		D429DD8B9A62C3F024D7F0B7 /* PipelineToolsApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = FFB144B0F32ABA5C86A55F7D /* PipelineToolsApp.swift */; };
 		D65EF2414E7BDE39009C7A5D /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFE07DDE819FD80F5BA5D58F /* ContentView.swift */; };
+		D67AEFBB7725E25C76ED8F21 /* PipelineError.swift in Sources */ = {isa = PBXBuildFile; fileRef = 737E0E9074EBA80610C95AB9 /* PipelineError.swift */; };
+		D9DDFC0183BCB83B9CCD88C1 /* ScreenRecording.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A898E357F66C47E0EE826A9 /* ScreenRecording.swift */; };
 		E2A13657B00E9118601322E8 /* ImageTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70B0279E91EDA00B89D81DEC /* ImageTools.swift */; };
 		E4E174CB4A7E5732E132D91C /* AudioTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = E148F6BBD20E59DA8FCBFE03 /* AudioTools.swift */; };
 		EB495FBBC6EC1EFAE1FA4682 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80BEE0E965A72A1448587CE6 /* HomeView.swift */; };
+		EC63D404F0A1342032638D03 /* AppleImage.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4C98B695FDBF4302C934A31 /* AppleImage.swift */; };
 		EEBB5B60CEA9C30E0053C50E /* PDFTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = 63D5607E0D2FFA8892445F40 /* PDFTools.swift */; };
 		F05C04C69BB5B6DEA57E5243 /* VideoInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6EA263027C8DB118B6E3B804 /* VideoInfo.swift */; };
-		217A7812D23DBAA589741504 /* PipelineError.swift in Sources */ = {isa = PBXBuildFile; fileRef = 217A7812D23DBAA589741505 /* PipelineError.swift */; };
 		F8816D3FE9EE7E486715901B /* LanguageTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A27C52AF7E25B2A5D39746D /* LanguageTools.swift */; };
 		FD088C4B2A4CF835A9146653 /* SharedInbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9FC0F1E86BA21938B335F881 /* SharedInbox.swift */; };
 		FF11FFBA15BC380F20D26D2A /* SharedInbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9FC0F1E86BA21938B335F881 /* SharedInbox.swift */; };
@@ -74,17 +74,17 @@
 		1A4BC906661729C8E70DB89B /* TranscodePlan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranscodePlan.swift; sourceTree = "<group>"; };
 		2412FA916C79D3377AFA670D /* VideoTools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoTools.swift; sourceTree = "<group>"; };
 		30DA11E5FE3EB19D6CF0AF44 /* VisionTools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VisionTools.swift; sourceTree = "<group>"; };
-		217A7812D23DBAA58974150B /* AppleImage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../ios/App/App/AppleImage.swift; sourceTree = SOURCE_ROOT; };
 		32BA0CF15BB265DEE62C02BC /* PipelineRunner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PipelineRunner.swift; sourceTree = "<group>"; };
+		3A898E357F66C47E0EE826A9 /* ScreenRecording.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenRecording.swift; sourceTree = "<group>"; };
 		3B2D631375AD245F0894D593 /* ShareViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
 		3BB10405EFA511BD3931F84C /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		54D964E8F432A35BBD9597F3 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		58C0BF993E781F2E1A588A87 /* TextTools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextTools.swift; sourceTree = "<group>"; };
 		63D5607E0D2FFA8892445F40 /* PDFTools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PDFTools.swift; sourceTree = "<group>"; };
 		6EA263027C8DB118B6E3B804 /* VideoInfo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoInfo.swift; sourceTree = "<group>"; };
-		217A7812D23DBAA589741505 /* PipelineError.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PipelineError.swift; sourceTree = "<group>"; };
 		70B0279E91EDA00B89D81DEC /* ImageTools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageTools.swift; sourceTree = "<group>"; };
 		7287F1DE67C9D1EE2A2AD449 /* StepRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StepRow.swift; sourceTree = "<group>"; };
+		737E0E9074EBA80610C95AB9 /* PipelineError.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PipelineError.swift; sourceTree = "<group>"; };
 		80BEE0E965A72A1448587CE6 /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
 		8A27C52AF7E25B2A5D39746D /* LanguageTools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LanguageTools.swift; sourceTree = "<group>"; };
 		8B25B51E2673D3D53640B794 /* SelfTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SelfTest.swift; sourceTree = "<group>"; };
@@ -99,6 +99,7 @@
 		B99C0038363F1AC8AFD10A29 /* InputSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InputSection.swift; sourceTree = "<group>"; };
 		BA0CF68E3C76AC40E4178BFD /* ShareExtension.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = ShareExtension.entitlements; sourceTree = "<group>"; };
 		BB341310CA385FC195776BBE /* VideoTranscoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoTranscoder.swift; sourceTree = "<group>"; };
+		C4C98B695FDBF4302C934A31 /* AppleImage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleImage.swift; sourceTree = "<group>"; };
 		CFE07DDE819FD80F5BA5D58F /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		E087749E330D9CA05D8CE5A1 /* PipelineTools.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = PipelineTools.entitlements; sourceTree = "<group>"; };
 		E148F6BBD20E59DA8FCBFE03 /* AudioTools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioTools.swift; sourceTree = "<group>"; };
@@ -107,7 +108,6 @@
 		F405EABB4DE2991662C55D51 /* OutputSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutputSection.swift; sourceTree = "<group>"; };
 		FA8959F21A70A6119346686E /* ShareExtension.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = ShareExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		FE263C0C2A0C07EB11BEE704 /* AudioRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioRecorder.swift; sourceTree = "<group>"; };
-		217A7812D23DBAA589741509 /* ScreenRecording.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenRecording.swift; sourceTree = "<group>"; };
 		FFB144B0F32ABA5C86A55F7D /* PipelineToolsApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PipelineToolsApp.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -124,7 +124,6 @@
 				58C0BF993E781F2E1A588A87 /* TextTools.swift */,
 				2412FA916C79D3377AFA670D /* VideoTools.swift */,
 				30DA11E5FE3EB19D6CF0AF44 /* VisionTools.swift */,
-				217A7812D23DBAA58974150B /* AppleImage.swift */,
 			);
 			path = Tools;
 			sourceTree = "<group>";
@@ -141,12 +140,12 @@
 			isa = PBXGroup;
 			children = (
 				FE263C0C2A0C07EB11BEE704 /* AudioRecorder.swift */,
-				217A7812D23DBAA589741509 /* ScreenRecording.swift */,
 				962F22B72FFF0AFC2419AB7C /* CameraInput.swift */,
 				CFE07DDE819FD80F5BA5D58F /* ContentView.swift */,
 				80BEE0E965A72A1448587CE6 /* HomeView.swift */,
 				B99C0038363F1AC8AFD10A29 /* InputSection.swift */,
 				F405EABB4DE2991662C55D51 /* OutputSection.swift */,
+				3A898E357F66C47E0EE826A9 /* ScreenRecording.swift */,
 				7287F1DE67C9D1EE2A2AD449 /* StepRow.swift */,
 			);
 			path = Views;
@@ -155,6 +154,7 @@
 		4FE7898BBA46572CE18666E4 = {
 			isa = PBXGroup;
 			children = (
+				A8458D4130D1A7335B24F3B1 /* App */,
 				FBF3C78F04F152B0A65AEFC9 /* PipelineTools */,
 				B7D8352899385047A48DE848 /* Shared */,
 				FB24AE47A04A1EFB9CB1C63C /* ShareExtension */,
@@ -172,13 +172,22 @@
 			path = Engine;
 			sourceTree = "<group>";
 		};
+		A8458D4130D1A7335B24F3B1 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				C4C98B695FDBF4302C934A31 /* AppleImage.swift */,
+			);
+			name = App;
+			path = ../ios/App/App;
+			sourceTree = "<group>";
+		};
 		B63A36A92D93F5E08702C23C /* Models */ = {
 			isa = PBXGroup;
 			children = (
+				737E0E9074EBA80610C95AB9 /* PipelineError.swift */,
 				B9676E3CDF8DB6B58A669CEE /* PipeValue.swift */,
 				94BBFF5658E1A4234652F8C5 /* Tool.swift */,
 				6EA263027C8DB118B6E3B804 /* VideoInfo.swift */,
-				217A7812D23DBAA589741505 /* PipelineError.swift */,
 			);
 			path = Models;
 			sourceTree = "<group>";
@@ -253,6 +262,7 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = 5D8A5DF083B7EC4EB0CDB84C /* Build configuration list for PBXNativeTarget "PipelineTools" */;
 			buildPhases = (
+				7C59A27DADFA87FE774E50B0 /* Bundle shared PDF forms */,
 				C953FF8196CB7C566089DC85 /* Sources */,
 				AFF46167BD213C58097A2A5E /* Resources */,
 				11C0088A26E4742A581260AA /* Embed Foundation Extensions */,
@@ -319,6 +329,34 @@
 		};
 /* End PBXResourcesBuildPhase section */
 
+/* Begin PBXShellScriptBuildPhase section */
+		7C59A27DADFA87FE774E50B0 /* Bundle shared PDF forms */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/../apps/native-forms.js",
+				"$(SRCROOT)/../shared/forms.js",
+				"$(SRCROOT)/../shared/components.js",
+				"$(SRCROOT)/../shared/ink.js",
+				"$(SRCROOT)/../package-lock.json",
+				"$(SRCROOT)/../node_modules",
+			);
+			name = "Bundle shared PDF forms";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/native-forms.js",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "set -eu\ncd \"$SRCROOT/..\"\nif [ ! -x node_modules/esbuild/bin/esbuild ]; then\n  echo \"error: Run npm ci at the Pipeline Tools repository root first\"\n  exit 1\nfi\nnode_modules/esbuild/bin/esbuild apps/native-forms.js --bundle --minify --target=safari17 --outfile=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/native-forms.js\"\n";
+		};
+/* End PBXShellScriptBuildPhase section */
+
 /* Begin PBXSourcesBuildPhase section */
 		8196C7FB7D87B3591ED9D9F0 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
@@ -334,8 +372,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				EC63D404F0A1342032638D03 /* AppleImage.swift in Sources */,
 				1828CCB01D6D2C190259BA93 /* AudioRecorder.swift in Sources */,
-				217A7812D23DBAA589741508 /* ScreenRecording.swift in Sources */,
 				E4E174CB4A7E5732E132D91C /* AudioTools.swift in Sources */,
 				8CF53C5F211EFF936549DFB3 /* CameraInput.swift in Sources */,
 				D65EF2414E7BDE39009C7A5D /* ContentView.swift in Sources */,
@@ -349,9 +387,11 @@
 				7BA6774399F7FEF9EBA2965B /* OutputSection.swift in Sources */,
 				EEBB5B60CEA9C30E0053C50E /* PDFTools.swift in Sources */,
 				3CD129EBAFE154D47EC031C7 /* PipeValue.swift in Sources */,
+				D67AEFBB7725E25C76ED8F21 /* PipelineError.swift in Sources */,
 				9EA0A6D58ABA71B138AD0529 /* PipelineModel.swift in Sources */,
 				93EF5BDAD366BBDC5451D1BD /* PipelineRunner.swift in Sources */,
 				D429DD8B9A62C3F024D7F0B7 /* PipelineToolsApp.swift in Sources */,
+				D9DDFC0183BCB83B9CCD88C1 /* ScreenRecording.swift in Sources */,
 				713B73229B6CEF1F13B6BDCB /* SelfTest.swift in Sources */,
 				FD088C4B2A4CF835A9146653 /* SharedInbox.swift in Sources */,
 				90D8A85EAEBB0636A54946AB /* SpeechTools.swift in Sources */,
@@ -360,11 +400,9 @@
 				315C744B0B6A1AB5F5CECCE5 /* Tool.swift in Sources */,
 				B876314DA356E770056FEDCA /* TranscodePlan.swift in Sources */,
 				F05C04C69BB5B6DEA57E5243 /* VideoInfo.swift in Sources */,
-				217A7812D23DBAA589741504 /* PipelineError.swift in Sources */,
 				6E7B1773D8DBDD32428B7233 /* VideoTools.swift in Sources */,
 				A8DB75EFD325F507EA28FFBA /* VideoTranscoder.swift in Sources */,
 				1896216B89B0442A6D53A7AF /* VisionTools.swift in Sources */,
-				217A7812D23DBAA58974150A /* AppleImage.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

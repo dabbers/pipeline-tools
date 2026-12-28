@@ -9,3 +9,5 @@ execFileSync('xcrun',['swiftc','-parse-as-library','-O','ios/App/App/VisionTools
   '-o','apps/bin/pipeline-vision'],{stdio:'inherit'});
 execFileSync('xcrun',['swiftc','-parse-as-library','-O','apps/ClipboardHistory.swift',
   '-o','apps/bin/pipeline-clipboard'],{stdio:'inherit'});
+execFileSync('xcrun',['swiftc','-parse-as-library','-O','apps/ScrollSession.swift',
+  '-o','apps/bin/pipeline-scroll'],{stdio:'inherit'});

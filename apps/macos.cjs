@@ -1,6 +1,6 @@
 // Only invoked from native menu clicks. Restrict all operations to fixed
 // settings and to applications explicitly chosen through the system picker.
-const { dialog, shell, app, globalShortcut, powerMonitor, screen } = require('electron');
+const { dialog, shell, app, globalShortcut, powerMonitor, screen, Menu } = require('electron');
 const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const { realpath, stat } = require('node:fs/promises');
@@ -12,12 +12,42 @@ module.exports = function macUtilities(win, action, confirm, info) {
     globalShortcut, confirm, info, launch:()=>require('node:child_process').spawn(
       join(__dirname,'bin','pipeline-clipboard'),[],{stdio:['pipe','ignore','ignore']})
   });
-  powerMonitor.on('lock-screen',clipboard.stop);
-  powerMonitor.on('suspend',clipboard.stop);
-  win.once('closed',()=>{
-    powerMonitor.removeListener('lock-screen',clipboard.stop);
-    powerMonitor.removeListener('suspend',clipboard.stop);
+  let scrolling;
+  function stopScrolling() {
+    const child=scrolling;
+    scrolling=undefined;
+    child?.stdin.end();
+    const item=Menu.getApplicationMenu()?.getMenuItemById('scroll-default');
+    if (item) item.checked=true;
+  }
+  function startScrolling(mode) {
+    const previous=scrolling;
+    scrolling=undefined;
+    previous?.stdin.end();
+    const child=require('node:child_process').spawn(join(__dirname,'bin','pipeline-scroll'),[mode],
+      {stdio:['pipe','ignore','ignore']});
+    scrolling=child;
+    const finish=code=>{
+      if (scrolling!==child) return;
+      stopScrolling();
+      if (!win.isDestroyed()) info('Scroll direction',code===2 ?
+        'Scroll reversal needs macOS Accessibility access. The system direction is unchanged.' :
+        'Scroll reversal stopped. The system direction is active.');
+    };
+    child.once('error',()=>finish(1));
+    child.stdin.on('error',()=>finish(1));
+    child.once('exit',finish);
+  }
+  function stopSessions() {
     clipboard.stop();
+    stopScrolling();
+  }
+  powerMonitor.on('lock-screen',stopSessions);
+  powerMonitor.on('suspend',stopSessions);
+  win.once('closed',()=>{
+    powerMonitor.removeListener('lock-screen',stopSessions);
+    powerMonitor.removeListener('suspend',stopSessions);
+    stopSessions();
   });
   async function pickApp() {
     const {filePaths} = await dialog.showOpenDialog(win,{
@@ -44,6 +74,11 @@ module.exports = function macUtilities(win, action, confirm, info) {
     ...(process.arch==='arm64' ? [
       action('External monitor controls…',()=>require('./display.cjs').adjust({screen,dialog,win,info}))
     ]:[]),
+    {label:'Vertical scrolling across apps',submenu:[
+      {label:'System direction',id:'scroll-default',type:'radio',checked:true,click:stopScrolling},
+      {label:'Reverse mouse wheels',type:'radio',click:()=>startScrolling('wheel')},
+      {label:'Reverse continuous scrolling and trackpads',type:'radio',click:()=>startScrolling('continuous')}
+    ]},
     action('Clipboard history…',clipboard.open),
     action('Stop and clear clipboard history',clipboard.stop),
     action('Show or hide hidden files in Finder',()=>changePreference('com.apple.finder','AppleShowAllFiles','Finder')),

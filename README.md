@@ -27,6 +27,8 @@ In the shared editor, choose a source under **Receive**, then **Add Action**. Ta
 
 On Mac, **Utilities → Review app data before uninstalling** looks for exact third-party bundle IDs. Quit the app and back up any data you want to keep before confirming an individual move to Trash. Removing the app itself is a separate command.
 
+On Mac, **Utilities → Vertical scrolling across apps** can reverse wheel scrolling or continuous gestures. This optional session requires Accessibility access and stops on lock, sleep or quit. Select **System direction** to stop immediately. Classification depends on the events the mouse sends.
+
 On Apple Silicon, **Utilities → External monitor controls** uses [m1ddc](https://github.com/waydabber/m1ddc) on PATH (`brew install m1ddc`). Choose a monitor and control, then a value. Available controls depend on your monitor and connection.
 
 On Mac, **Utilities → Clipboard history** starts an optional local session. New text and images from any application appear in a searchable window. Use Control Option V to show it, select a row and press Return to copy it. Paste with Command V in your target app. Pause before copying sensitive data. Apps do not always mark secrets. Closing the window, locking the Mac, sleeping or quitting ends the session and clears its in-memory history. The active system clipboard is unchanged when the session ends.

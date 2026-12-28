@@ -45,6 +45,15 @@ module.exports = function macUtilities(win, action, confirm, info) {
       await exec('/usr/bin/tccutil',['reset',services[response-1],target.id]);
       await info('Permission reset','Quit and reopen '+basename(target.path)+' to request access.');
     }),
+    action('Review an app cache…',async()=>{
+      const target=await pickApp();
+      if (!target) return;
+      const home=app.getPath('home');
+      if (!['/Applications',join(home,'Applications')].includes(dirname(target.path)) ||
+          app.getPath('exe').startsWith(target.path+'/')) throw Error('Choose another app in Applications.');
+      const result=await require('./mac-cache.cjs').reviewCache(home,target.id,confirm,path=>shell.trashItem(path));
+      if (result) await info('App cache',result);
+    }),
     action('Move an application to Trash…',async()=>{
       const target=await pickApp();
       if (!target) return;

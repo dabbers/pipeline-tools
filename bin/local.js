@@ -5,6 +5,7 @@ import mime from 'mime-types';
 import { z } from 'zod';
 import { executePipeline, getAllTools } from '../server/pipeline.js';
 import { detectType } from '../shared/engine.js';
+import { scanStorage } from '../server/storage.js';
 import { inspectBytes, checksum } from './inspect.js';
 import { parameters } from '../shared/components.js';
 
@@ -44,6 +45,18 @@ export async function listFiles(directory, {folder, offset=0, limit=50}) {
     return {name,type:detectType(mime.lookup(name)||''),bytes:(await lstat(file)).size};
   }));
   return {files,next:offset+limit<entries.length ? offset+limit : null};
+}
+
+export const storageSchema=z.strictObject({
+  folder:z.string().optional().describe('Relative folder, defaults to workspace root'),
+  limit:z.number().int().min(1).max(50).optional().describe('Maximum results per list, default 20'),
+  duplicates:z.boolean().optional().describe('Read and compare the contents of nonempty files sharing a size')
+});
+
+export async function storage(request,directory) {
+  const {folder,...options}=storageSchema.parse(request);
+  const root=await realpath(directory);
+  return scanStorage(folder && folder!=='.'?await resolvePath(root,folder):root,options);
 }
 
 export const inspectSchema = z.strictObject({

@@ -102,6 +102,27 @@ module.exports = function install(win,origin,downloader) {
     checked('Keep awake',keepAwake()),
     checked('Presentation mode',enabled=>{presentation(enabled);win.setFullScreen(enabled);}),
     action('Battery health',async()=>info('Battery health',await battery())),
+    action('Explore folder storage…',async()=>{
+      const {filePaths}=await dialog.showOpenDialog(win,{properties:['openDirectory']});
+      if (!filePaths.length) return;
+      const {response}=await dialog.showMessageBox(win,{message:'Scan this folder and its subfolders?',
+        detail:'A duplicate check reads files that have the same size. Hidden files and links are skipped.',
+        buttons:['Cancel','Sizes only','Check duplicates too'],cancelId:0,defaultId:1});
+      if (!response) return;
+      const {scanStorage}=await import('../server/storage.js');
+      const report=await scanStorage(filePaths[0],{duplicates:response===2,limit:50});
+      const size=bytes=>(bytes/1048576).toFixed(2)+' MiB';
+      const section=items=>items.slice(0,5).map(item=>size(item.bytes)+'   '+item.name).join('\n');
+      const summary=['Largest files',section(report.largest),'','Folders (. means files at root)',section(report.folders)];
+      if (report.duplicates) summary.push('',report.duplicateGroups+' duplicate groups, '+size(report.repeatedBytes)+' in additional copies',
+        ...report.duplicates.slice(0,3).map(group=>group.names.slice(0,3).join(' = ')));
+      const answer=await dialog.showMessageBox(win,{message:report.files+' files, '+size(report.bytes)+', '+report.skipped+' skipped',
+        detail:summary.join('\n'),buttons:['Done','Save report…'],cancelId:0,defaultId:0});
+      if (answer.response===1) {
+        const {filePath}=await dialog.showSaveDialog(win,{defaultPath:'storage.json'});
+        if (filePath) await writeFile(filePath,JSON.stringify(report,null,2),{flag:'wx',mode:0o600});
+      }
+    }),
     action('Disk speed test',async()=>info('Disk speed',await temporary(benchmark))),
     action('Pick cursor coordinates in 3 seconds',async()=>{
       await new Promise(resolve=>setTimeout(resolve,3000));

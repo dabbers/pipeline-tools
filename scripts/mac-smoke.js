@@ -17,7 +17,7 @@ try {
   await page.click('#executeBtn');
   await page.waitForSelector('#outputArea pre');
   assert.equal(await page.innerText('#outputArea pre'),'MAC TEST');
-  console.log('Packaged Mac editor transformed text');
+  console.log('Packaged desktop editor transformed text');
   if (process.env.PIPELINE_TEST_APPLE_MODELS==='1') {
     await page.fill('#textInput','The red apple is on the table.');
     await page.click('#addStepBtn');
@@ -30,13 +30,19 @@ try {
     assert.match(await page.innerText('#outputArea pre'),/mesa/i);
     console.log('Packaged Mac editor translated text using local Apple languages');
   }
+  await desktop.evaluate(({Menu})=>{
+    const items=Menu.getApplicationMenu().items.flatMap(item=>item.submenu?.items ?? []);
+    if (!items.some(item=>item.label.startsWith('Explore folder storage'))) throw Error('Missing storage command');
+    if (process.platform==='darwin' && !items.some(item=>item.label.startsWith('Review an app cache')))
+      throw Error('Missing cache command');
+  });
   for (let attempt=0; attempt<4; attempt++) {
-    const png=await desktop.evaluate(async ({app,Menu,BrowserWindow})=>{
+    const png=await desktop.evaluate(async ({app,Menu})=>{
       const load=process.getBuiltinModule('node:module').createRequire(app.getAppPath()+'/apps/desktop.cjs');
-      const {fullPagePNG,exportPage}=load('./page-capture.cjs');
+      const {fullPagePNG,exportPage,createPage}=load('./page-capture.cjs');
       const menu=Menu.getApplicationMenu().items.flatMap(item=>item.submenu?.items ?? []);
       if (!menu.some(item=>item.label.startsWith('Capture full web page'))) throw Error('Missing page capture menu');
-      const view=new BrowserWindow({show:false,width:640,height:400,webPreferences:{javascript:false,sandbox:true}});
+      const view=createPage(640,400);
       try {
         const fixture=height=>'data:text/html,'+encodeURIComponent('<body style="margin:0;background:red"><div style="height:'+height+'px"></div><div style="height:100px;background:blue"></div>');
         await view.loadURL(fixture(2400));

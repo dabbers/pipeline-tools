@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, writeFile, readFile, symlink } from 'node:fs/promises';
+import { mkdir, link, mkdtemp, rm, writeFile, readFile, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -8,7 +8,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { PDFDocument } from 'pdf-lib';
 import JSZip from 'jszip';
 import sharp from 'sharp';
-import { inspect, run, tools } from '../bin/local.js';
+import { storage, inspect, run, tools } from '../bin/local.js';
 import { installed } from '../server/tools/media.js';
 import { execFileSync } from 'node:child_process';
 
@@ -65,6 +65,11 @@ test('MCP discovery and chained execution via stdio', async t => {
   assert.equal(jpeg.format,'jpeg');
   assert.ok((await call('inspect_file',{file:'report.pdf',page:2})).isError);
   assert.ok((await call('inspect_file',{file:'..'})).isError);
+  await writeFile(join(root,'copy.txt'),'hello');
+  const scan=JSON.parse((await call('scan_storage',{duplicates:true})).content[0].text);
+  assert.equal(scan.duplicateGroups,1);
+  assert.deepEqual(scan.duplicates[0].names,['copy.txt','hello.txt']);
+  assert.ok((await call('scan_storage',{folder:'..'})).isError);
   const list = await call('list_tools', { query: 'csv-json' });
   assert.match(list.content[0].text, /developer\/csv-json/);
   const result = await call('run_pipeline', {
@@ -158,4 +163,29 @@ test('inspection follows display orientation and reads selected video frame pixe
   const pixels=await sharp(Buffer.from(frame.preview.data,'base64')).raw().toBuffer();
   assert.ok(pixels[0]<10 && pixels[2]>240);
   await assert.rejects(inspect({file:'clip.mp4',preview:true,seconds:10},dir),/No frame/);
+});
+
+test('storage scan ranks folders, skips links and compares content before grouping',async t=>{
+  const root=await workspace(t);
+  await mkdir(join(root,'photos'));
+  await writeFile(join(root,'photos','one'),'example');
+  await writeFile(join(root,'photos','two'),'examplE');
+  await writeFile(join(root,'copy'),'example');
+  await writeFile(join(root,'big'),'1234567890');
+  await writeFile(join(root,'.hidden'),'private');
+  if (process.platform!=='win32') {
+    await symlink(root,join(root,'cycle'));
+    await link(join(root,'big'),join(root,'hard'));
+  }
+  const summary=await storage({limit:1},root);
+  assert.equal(summary.bytes,31);
+  assert.equal(summary.files,4);
+  assert.equal(summary.largest.length,1);
+  assert.deepEqual(summary.folders,[{name:'.',bytes:17}]);
+  assert.equal(summary.duplicates,undefined);
+  const report=await storage({duplicates:true},root);
+  assert.equal(report.duplicateGroups,1);
+  assert.equal(report.repeatedBytes,7);
+  assert.deepEqual(report.duplicates[0].names,['copy',join('photos','one')]);
+  assert.equal((await storage({folder:'photos',duplicates:true},root)).duplicateGroups,0);
 });

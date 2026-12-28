@@ -2,12 +2,17 @@ const { BrowserWindow } = require('electron');
 const { randomUUID } = require('node:crypto');
 
 // Keep untrusted pages out of the editor's session and block active content.
-async function exportPage(url, format) {
-  if (url.protocol!=='https:' || url.username || url.password) throw Error('Use an HTTPS address without credentials.');
-  const page = new BrowserWindow({show:false,width:1280,height:800,webPreferences:{
-    partition:'export-'+randomUUID(),sandbox:true,contextIsolation:true,
+function createPage(width=1280,height=800) {
+  return new BrowserWindow({show:false,width,height,webPreferences:{
+    offscreen:process.platform==='linux',
+    partition:'export-'+randomUUID(),sandbox:true,contextIsolation:true,backgroundThrottling:false,
     nodeIntegration:false,javascript:false,webSecurity:true
   }});
+}
+
+async function exportPage(url, format) {
+  if (url.protocol!=='https:' || url.username || url.password) throw Error('Use an HTTPS address without credentials.');
+  const page=createPage();
   const contents = page.webContents;
   try {
     contents.session.setPermissionRequestHandler((_,__,cb)=>cb(false));
@@ -33,7 +38,7 @@ async function fullPagePNG(contents) {
     const width = Math.ceil(cssContentSize.width), height = Math.ceil(cssContentSize.height);
     if (!(width>0 && height>0) || width>16384 || height>32000 || width*height>32000000)
       throw Error('Page too large for PNG. Try printing to PDF.');
-    const {data} = await client.sendCommand('Page.captureScreenshot',{
+    const {data} = await capture(client,{
       format:'png',captureBeyondViewport:true,fromSurface:true,
       clip:{x:0,y:0,width,height,scale:1}
     });
@@ -41,4 +46,14 @@ async function fullPagePNG(contents) {
   } finally { if (client.isAttached()) client.detach(); }
 }
 
-module.exports = {exportPage,fullPagePNG};
+async function capture(client,options) {
+  let timer;
+  try {
+    return await Promise.race([
+      client.sendCommand('Page.captureScreenshot', options),
+      new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Timed out capturing the page')),15000);})
+    ]);
+  } finally { clearTimeout(timer); }
+}
+
+module.exports = {exportPage,fullPagePNG,createPage};

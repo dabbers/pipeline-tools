@@ -134,6 +134,7 @@ enum PipelineRunner {
     private static func perform(_ step: Step, tool: Tool, on value: PipeValue, number: Int,
                                 progress: @escaping @Sendable (Double) -> Void) async throws -> [PipeValue] {
         switch step.toolID {
+        case "video.frames": return try await VideoTools.frames(step, value, progress: progress)
         case "pdf.split": return try PDFTools.split(step, value)
         case "pdf.to-images": return try PDFTools.images(step, value)
         case "file.unzip": return try FileTools.unzip(value)

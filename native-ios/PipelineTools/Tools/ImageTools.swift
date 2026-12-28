@@ -18,6 +18,31 @@ enum ImageTools {
         var image: CGImage
 
         switch step.toolID {
+        case "image.redact":
+            let area = try redactionArea(step, in: size)
+            image = try draw(size: size) { context in
+                source.draw(in: CGRect(origin: .zero, size: size))
+                context.setFillColor(UIColor.black.cgColor)
+                context.fill(area.integral)
+            }
+            let output = Temp.url(ext: "png")
+            try encode(image, format: "png", quality: 1).write(to: output, options: .atomic)
+            return .file(output, type: .image)
+
+        case "image.color":
+            guard let x = step.double("x"), let y = step.double("y"),
+                  x >= 0, y >= 0, x < size.width, y < size.height, x.rounded() == x, y.rounded() == y,
+                  let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),
+                  let pixel = try upright(source, size: size).cropping(to: CGRect(x: x, y: y, width: 1, height: 1)),
+                  let ctx = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                                      space: colorSpace, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
+                  let rgb = ctx.data?.assumingMemoryBound(to: UInt8.self) else {
+                throw PipelineError.failed("Choose a whole pixel inside the image.")
+            }
+            ctx.draw(pixel, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+            let hex = (0..<3).map { i in String(format: "%02x", min(255, Int(rgb[i]) * 255 / max(1, Int(rgb[3])))) }
+            return .text("#" + hex.joined())
+
         case "image.dimensions":
             let (w, h) = (Int(size.width), Int(size.height))
             return .text(step["format"] == "json" ? "{\"width\":\(w),\"height\":\(h)}" : "\(w),\(h)")
@@ -136,6 +161,15 @@ enum ImageTools {
         let output = Temp.url(ext: format == "jpeg" ? "jpg" : format)
         try encode(image, format: format, quality: quality, properties: metadata(of: url)).write(to: output)
         return .file(output, type: .image)
+    }
+
+    static func redactionArea(_ step: Step, in size: CGSize) throws -> CGRect {
+        guard let x = step.double("left"), let y = step.double("top"),
+              let w = step.double("width"), let h = step.double("height"),
+              x >= 0, y >= 0, w > 0, h > 0, x+w <= size.width, y+h <= size.height else {
+            throw PipelineError.failed("The rectangle must fit inside every selected page or image.")
+        }
+        return CGRect(x: x, y: y, width: w, height: h)
     }
 
     // MARK: Encoding

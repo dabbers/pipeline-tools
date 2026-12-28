@@ -119,6 +119,11 @@ enum ToolRegistry {
         ParamSpec(key: key, label: label, kind: .toggle, defaultValue: on ? "true" : "false")
     }
 
+    private static var region: [ParamSpec] {
+        [number("left", "Left", "0"), number("top", "Top", "0"),
+         number("width", "Width", "100"), number("height", "Height", "30")]
+    }
+
     static let all: [Tool] = [
         // MARK: Video
         Tool(.video, "compress", "Re-encode at a lower bitrate to reduce file size",
@@ -140,6 +145,11 @@ enum ToolRegistry {
              in: [.video], out: .video),
         Tool(.video, "extract-audio", "Extract the audio track as M4A", symbol: "waveform",
              in: [.video], out: .audio),
+        Tool(.video, "frames", "Sample a range into separate images", symbol: "rectangle.stack",
+             in: [.video], out: .image, [
+                number("start", "Start (seconds)", "0"), number("end", "End (seconds)", hint: "end of video"),
+                number("fps", "Frames per second", "1"), choice("format", "Format", ["png", "jpeg"]),
+             ]),
         Tool(.video, "grab-frame", "Extract a single frame as an image", symbol: "camera.viewfinder",
              in: [.video], out: .image, [number("ms", "At millisecond", "0")]),
         Tool(.video, "trim", "Keep only the part between two times", symbol: "timeline.selection",
@@ -257,6 +267,10 @@ enum ToolRegistry {
              ]),
         Tool(.image, "grayscale", "Convert image to grayscale", symbol: "circle.lefthalf.filled",
              in: [.image], out: .image),
+        Tool(.image, "redact", "Erase a rectangle from the top left and save a fresh PNG", symbol: "rectangle.fill",
+             in: [.image], out: .image, region),
+        Tool(.image, "color", "Read an sRGB pixel from the top left as hex", symbol: "eyedropper",
+             in: [.image], out: .text, [number("x", "X", "0"), number("y", "Y", "0")]),
         Tool(.image, "crop", "Crop image to a region", symbol: "crop", in: [.image], out: .image, [
             number("left", "Left", "0"), number("top", "Top", "0"),
             number("width", "Width", hint: "px"), number("height", "Height", hint: "px"),
@@ -317,6 +331,12 @@ enum ToolRegistry {
         ]),
 
         // MARK: PDF
+        Tool(.pdf, "redact", "Erase an area in points from the top left. Rebuilds all pages as images. Review before sharing.",
+             symbol: "rectangle.fill", in: [.pdf], out: .pdf, region + [text("pages", "Pages", hint: "all, or 1-3,5")]),
+        Tool(.pdf, "page-numbers", "Number pages along the bottom", symbol: "number",
+             in: [.pdf], out: .pdf, [number("start", "First number", "1")]),
+        Tool(.pdf, "watermark", "Stamp text across each page", symbol: "textformat",
+             in: [.pdf], out: .pdf, [text("text", "Watermark", "Draft")]),
         Tool(.pdf, "create", "Combine all inputs (images, text, PDFs) into one PDF", symbol: "doc.badge.plus",
              in: [.image, .text, .pdf], out: .pdf, [
                 choice("pageSize", "Page size", ["letter", "a4", "legal"]),

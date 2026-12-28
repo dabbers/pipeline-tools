@@ -59,6 +59,41 @@ enum VideoTools {
         return .file(output, type: .image)
     }
 
+    static func frames(_ step: Step, _ value: PipeValue, progress: @escaping @Sendable (Double) -> Void) async throws -> [PipeValue] {
+        guard let url = value.url else { throw PipelineError.failed("Choose a video.") }
+        let asset = AVURLAsset(url: url)
+        let duration = try await asset.load(.duration).seconds
+        guard let start = step.double("start"), let fps = step.double("fps"),
+              let end = step["end"].isEmpty ? duration : step.double("end"),
+              duration.isFinite, start >= 0, end <= duration, end > start, fps > 0, fps <= 60,
+              (end-start)*fps <= 5000 else { throw PipelineError.failed("Choose a valid range and up to 5,000 frames.") }
+        let count = Int(ceil((end-start)*fps))
+        let generator = AVAssetImageGenerator(asset: asset)
+        generator.appliesPreferredTrackTransform = true
+        generator.requestedTimeToleranceBefore = .zero
+        generator.requestedTimeToleranceAfter = .zero
+        let format = step["format"] == "jpeg" ? "jpeg" : "png"
+        var results: [PipeValue] = []
+        do {
+            for index in 0..<count {
+                try Task.checkCancellation()
+                let time = CMTime(seconds: start + Double(index)/fps, preferredTimescale: 60000)
+                let image = try await generator.image(at: time).image
+                let output = Temp.url(ext: format == "jpeg" ? "jpg" : "png")
+                try autoreleasepool {
+                    try ImageTools.encode(image, format: format, quality: 0.92).write(to: output, options: .atomic)
+                }
+                let suffix = String(format: "-%05d", index + 1)
+                results.append(PipeValue.file(output, type: .image).titled(value.stem + suffix))
+                progress(Double(index + 1)/Double(count))
+            }
+            return results
+        } catch {
+            results.compactMap(\.url).forEach { try? FileManager.default.removeItem(at: $0) }
+            throw error
+        }
+    }
+
     // MARK: GIF
 
     private static let maxGIFFrames = 600

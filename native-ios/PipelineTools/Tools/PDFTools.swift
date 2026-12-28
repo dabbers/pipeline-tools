@@ -5,6 +5,7 @@ import UIKit
 enum PDFTools {
     static func run(_ step: Step, on value: PipeValue) throws -> PipeValue {
         switch step.toolID {
+        case "pdf.redact", "pdf.page-numbers", "pdf.watermark": return try overlay(step, value)
         case "pdf.create": return try combine(step, [value])
         case "pdf.keep-pages":
             let document = try open(value)
@@ -55,6 +56,74 @@ enum PDFTools {
     private static func write(_ document: PDFDocument) throws -> PipeValue {
         let output = Temp.url(ext: "pdf")
         guard document.write(to: output) else { throw PipelineError.failed("Writing the PDF failed.") }
+        return .file(output, type: .pdf)
+    }
+
+    // Redactions must be composited into the pixels before writing the PDF.
+    // Stamps draw over the existing page and keep its text selectable.
+    private static func overlay(_ step: Step, _ value: PipeValue) throws -> PipeValue {
+        let document = try open(value)
+        let selected = Set(try pages(step["pages"], count: document.pageCount))
+        let first = step.int("start") ?? 1
+        guard first >= 0, first <= 999999, document.pageCount > 0 else {
+            throw PipelineError.failed("Invalid page count or starting number.")
+        }
+        let output = Temp.url(ext: "pdf")
+        let writer = UIGraphicsPDFRenderer(bounds: .zero)
+        var completed = false
+        defer { if !completed { try? FileManager.default.removeItem(at: output) } }
+        var failure: Error?
+        try writer.writePDF(to: output) { context in
+            for index in 0..<document.pageCount {
+                do {
+                    try Task.checkCancellation()
+                    guard let page = document.page(at: index) else { throw PipelineError.failed("Missing PDF page.") }
+                    try autoreleasepool {
+                        let box = page.bounds(for: .cropBox)
+                        let size = page.rotation % 180 == 0 ? box.size : CGSize(width: box.height, height: box.width)
+                        let bounds = CGRect(origin: .zero, size: size)
+                        context.beginPage(withBounds: bounds, pageInfo: [:])
+                        if step.toolID == "pdf.redact" {
+                            let bitmap = try render(page, dpi: 144)
+                            let pixels = CGSize(width: bitmap.width, height: bitmap.height)
+                            let area = selected.isEmpty || selected.contains(index) ? try ImageTools.redactionArea(step, in: size) : nil
+                            let clean = try ImageTools.draw(size: pixels, opaque: true) { cg in
+                                UIImage(cgImage: bitmap).draw(at: .zero)
+                                if let area {
+                                    let scale = CGAffineTransform(scaleX: pixels.width / size.width, y: pixels.height / size.height)
+                                    cg.setFillColor(UIColor.black.cgColor)
+                                    cg.fill(area.applying(scale).integral)
+                                }
+                            }
+                            UIImage(cgImage: clean).draw(in: bounds)
+                            return
+                        }
+                        let cg = context.cgContext
+                        cg.saveGState()
+                        cg.translateBy(x: 0, y: size.height)
+                        cg.scaleBy(x: 1, y: -1)
+                        page.draw(with: .cropBox, to: cg)
+                        cg.restoreGState()
+                        let watermark = step.toolID == "pdf.watermark"
+                        let label = (watermark ? step["text"] : String(first + index)) as NSString
+                        guard label.length > 0 else { throw PipelineError.failed("Enter watermark text.") }
+                        let font = UIFont.boldSystemFont(ofSize: watermark ? 42 : 12)
+                        let attributes: [NSAttributedString.Key: Any] = [
+                            .font: font, .foregroundColor: UIColor.black.withAlphaComponent(watermark ? 0.3 : 1)]
+                        let line = label.size(withAttributes: attributes)
+                        let factor = min(1, size.width * 0.9 / max(1, line.width))
+                        cg.saveGState()
+                        cg.translateBy(x: bounds.midX, y: watermark ? bounds.midY : size.height - 18)
+                        if watermark { cg.rotate(by: -.pi / 6) }
+                        cg.scaleBy(x: factor, y: factor)
+                        label.draw(at: CGPoint(x: -line.width/2, y: -line.height/2), withAttributes: attributes)
+                        cg.restoreGState()
+                    }
+                } catch { failure = error; return }
+            }
+        }
+        if let failure { throw failure }
+        completed = true
         return .file(output, type: .pdf)
     }
 

@@ -65,15 +65,18 @@ module.exports = function install(win,origin,downloader) {
     try { await fn(); } catch(error) { await info(label,error.message); }
   }});
   const confirm = async message => (await dialog.showMessageBox(win,{message,buttons:['Cancel','Continue'],cancelId:0,defaultId:0})).response===1;
-  const checked = (label,fn) => ({label,type:'checkbox',click:item=>fn(item.checked)});
-  const keepAwake = () => {
-    let id;
-    return enabled => {
-      if (enabled) id=powerSaveBlocker.start('prevent-display-sleep');
-      else if (id!==undefined) powerSaveBlocker.stop(id);
-    };
-  };
-  const presentation = keepAwake();
+  const awakeSession=require('./awake.cjs');
+  const awake=awakeSession(powerSaveBlocker,()=>{
+    const item=Menu.getApplicationMenu()?.getMenuItemById('sleep-default');
+    if (item) item.checked=true;
+  });
+  const presentation=awakeSession(powerSaveBlocker);
+  win.on('leave-full-screen',()=>{
+    presentation.stop();
+    const item=Menu.getApplicationMenu()?.getMenuItemById('presentation');
+    if (item) item.checked=false;
+  });
+  win.once('closed',()=>{awake.stop();presentation.stop();});
   const session = win.webContents.session;
   // Electron's default permission behavior is permissive. Request explicitly.
   session.setPermissionRequestHandler(async (contents,permission,callback,details)=>{
@@ -99,8 +102,16 @@ module.exports = function install(win,origin,downloader) {
   }
 
   const actions = [
-    checked('Keep awake',keepAwake()),
-    checked('Presentation mode',enabled=>{presentation(enabled);win.setFullScreen(enabled);}),
+    {label:'Keep awake',submenu:[
+      {label:'Off',id:'sleep-default',type:'radio',checked:true,click:awake.stop},
+      ...[15,30,60,120,240].map(minutes=>({label:minutes<60?minutes+' minutes':minutes/60+(minutes===60?' hour':' hours'),
+        type:'radio',click:()=>awake.start(minutes*60000)})),
+      {label:'Until turned off',type:'radio',click:()=>awake.start()}
+    ]},
+    {label:'Presentation mode',type:'checkbox',id:'presentation',click:item=>{
+      if (item.checked) presentation.start(); else presentation.stop();
+      win.setFullScreen(item.checked);
+    }},
     action('Battery health',async()=>info('Battery health',await battery())),
     action('Explore folder storage…',async()=>{
       const {filePaths}=await dialog.showOpenDialog(win,{properties:['openDirectory']});

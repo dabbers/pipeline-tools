@@ -850,3 +850,7 @@ textarea.text-input {
 .markup-bar button { border:0; background:none; font:inherit; min-height:42px; padding:.4rem; color:var(--primary); cursor:pointer; }
 .markup-bar button:disabled { color:var(--text-muted); }
 .markup-bar input[type=range] { width:5rem; }
+
+.test-screen.cleaning { text-align:center; padding:1.25rem; }
+.cleaning p { margin-bottom:1rem; }
+.cleaning strong { font-variant-numeric:tabular-nums; }

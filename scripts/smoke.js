@@ -24,6 +24,14 @@ try {
     console.log(host === mobile ? 'offline' : 'website', await page.evaluate(() => Object.values(app.tools).flat().length));
     if (host === mobile) assert.equal(await page.evaluate(() => !!window.localTools), true);
     await page.click('.utilities summary');
+    await page.getByText('Clean keyboard',{exact:true}).click();
+    await page.keyboard.press('Control+k');
+    assert.ok(await page.locator('#toolModal').isHidden());
+    await page.getByRole('button',{name:'Black screen'}).click();
+    assert.ok(await page.locator('.cleaning p').first().isHidden());
+    await page.locator('.cleaning').click();
+    assert.equal(await page.locator('.cleaning').count(),0);
+    if (!await page.locator('.utilities').evaluate(e=>e.open)) await page.click('.utilities summary');
     await page.getByText('Pick map coordinates',{exact:true}).click();
     await page.selectOption('.map-dialog select',{label:'France'});
     await page.click('.map-dialog canvas');

@@ -36,6 +36,22 @@ try {
     if (process.platform==='darwin' && !items.some(item=>item.label.startsWith('Review an app cache')))
       throw Error('Missing cache command');
   });
+  await desktop.evaluate(async ({app,powerSaveBlocker})=>{
+    const load=process.getBuiltinModule('node:module').createRequire(app.getAppPath()+'/apps/desktop.cjs');
+    const awake=load('./awake.cjs');
+    const indefinite=awake(powerSaveBlocker);
+    let expired=false;
+    const timed=awake(powerSaveBlocker,()=>{expired=true;});
+    try {
+      indefinite.start();
+      timed.start(60);
+      if (!timed.active || !indefinite.active) throw Error('Cannot start power blockers');
+      await new Promise(resolve=>setTimeout(resolve,160));
+      if (timed.active || !expired || !indefinite.active) throw Error('Unexpected power blocker expiration');
+    } finally {indefinite.stop();timed.stop();}
+    if (indefinite.active || timed.active) throw Error('Power blocker leaked');
+  });
+  console.log('Timed and indefinite keep-awake sessions release independently');
   for (let attempt=0; attempt<4; attempt++) {
     const png=await desktop.evaluate(async ({app,Menu})=>{
       const load=process.getBuiltinModule('node:module').createRequire(app.getAppPath()+'/apps/desktop.cjs');

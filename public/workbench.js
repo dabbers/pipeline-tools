@@ -233,20 +233,37 @@ function installWorkbench(app) {
     pane.focus();
     await pane.requestFullscreen?.();
   });
-  add('Clean keyboard',()=>{
+  add('Clean keyboard',async()=>{
     const pane=document.createElement('div');
-    pane.className='test-screen';
-    pane.textContent='Keyboard input paused in this window for 20 seconds. Click to finish.';
+    pane.className='test-screen cleaning';
+    pane.tabIndex=-1;
+    pane.setAttribute('role','dialog');
+    pane.setAttribute('aria-label','Keyboard cleaning');
+    pane.innerHTML='<div><p>Typing is paused in this window for <strong>60</strong> seconds.</p><p>System shortcuts still work. Click anywhere to finish.</p><button class="btn btn-secondary">Black screen</button></div>';
+    const previous=document.activeElement;
     const block=e=>{e.preventDefault();e.stopImmediatePropagation();};
     const end=()=>{
-      clearTimeout(timer);
-      document.removeEventListener('keydown',block,true);
+      clearInterval(ticker);
+      for (const event of events) document.removeEventListener(event,block,true);
       pane.remove();
+      previous?.focus();
     };
-    document.addEventListener('keydown',block,true);
-    const timer=setTimeout(end,20000);
+    const events=['keydown','keyup','keypress','beforeinput','paste'];
+    for (const event of events) document.addEventListener(event,block,true);
+    const until=Date.now()+60000;
+    const ticker=setInterval(()=>{
+      const seconds=Math.ceil((until-Date.now())/1000);
+      if (seconds<=0) end();
+      else pane.querySelector('strong').textContent=seconds;
+    },250);
+    pane.querySelector('button').onclick=e=>{
+      e.stopPropagation();
+      pane.firstElementChild.hidden=true;
+    };
     pane.onclick=end;
     document.body.append(pane);
+    pane.focus();
+    await pane.requestFullscreen?.().catch(()=>{});
   });
 
   // Opt-in clipboard history. Only entries explicitly pasted into this

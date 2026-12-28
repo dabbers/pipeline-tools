@@ -6,6 +6,77 @@ class PipelineController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(PipelineVision())
     }
+
+    #if DEBUG && targetEnvironment(simulator)
+    private var tested = false
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        guard !tested, UserDefaults.standard.bool(forKey: "testLocalEngine"), let webView else { return }
+        tested = true
+        Task { @MainActor in
+            let file = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+                .appendingPathComponent("webkit-check.json")
+            let report: String
+            do {
+                for _ in 0..<150 {
+                    if webView.url?.scheme == "capacitor" && !webView.isLoading { break }
+                    try await Task.sleep(nanoseconds: 100_000_000)
+                }
+                let value = try await webView.callAsyncJavaScript(Self.check, arguments: [:], in: nil, contentWorld: .page)
+                report = value as? String ?? "No result"
+            } catch { report = String(describing: (error as NSError).userInfo) }
+            try? report.write(to: file, atomically: true, encoding: .utf8)
+        }
+    }
+
+    private static let check = #"""
+    for (let i=0; i<200 && !window.localTools; i++) await new Promise(resolve=>setTimeout(resolve,50));
+    const results={};
+    async function check(key,input,steps) {
+      try {
+        const form=new FormData();
+        form.set('options','{}');
+        form.set('pipeline',JSON.stringify({steps:steps.map(([tool,params],i)=>({
+          id:'s'+i,tool,params,input:{type:i?'previous':typeof input==='string'?'text':['image/gif','files/zip-encrypted'].includes(tool)?'multi-upload':'upload'}
+        }))}));
+        form.set(typeof input==='string'?'text':'file',input);
+        const response=await window.localTools.execute(form);
+        if (!response.success) throw Error(JSON.stringify(response.errors));
+        const {type,data}=response.result;
+        results[key]=type==='text'?data:data.slice(0,12);
+        return data;
+      } catch(error) {results[key]='Failed '+(error.message || String(error));}
+    }
+    await check('qr','local iOS',[['developer/qr'],['image/read-qr']]);
+    const secret={password:'fixture-only'};
+    await check('pdf','**Local** Δ',[['docs/markdown-pdf'],['pdf/add-password',secret],['pdf/remove-password',secret],['pdf/text']]);
+    const asFile=(data,name,type)=>new File([Uint8Array.from(atob(data),c=>c.charCodeAt(0))],name,{type});
+    const zip=await check('zip',new File(['sample'],'note.txt',{type:'text/plain'}),[['files/zip-encrypted',secret]]);
+    if (zip) await check('entry',asFile(zip,'test.zip','application/zip'),[['files/unzip',{entry:'note.txt',...secret}]]);
+
+    const canvas=document.createElement('canvas');
+    canvas.width=480; canvas.height=128;
+    const ctx=canvas.getContext('2d');
+    ctx.fillStyle='white';ctx.fillRect(0,0,480,128);
+    ctx.fillStyle='black';ctx.font='bold 80px Helvetica';ctx.fillText('HELLO',30,98);
+    const image=new File([await new Promise(resolve=>canvas.toBlob(resolve))],'text.png',{type:'image/png'});
+    await check('color',image,[['image/redact',{x:0,y:0,width:15,height:15}],['image/color',{x:3,y:3}]]);
+    await check('vision',image,[['image/vision-ocr']]);
+    const gif=await check('gif',image,[['image/gif']]);
+    if (gif) {
+      const url=URL.createObjectURL(asFile(gif,'test.gif','image/gif'));
+      const decoded=new Image();
+      decoded.src=url;
+      await decoded.decode();
+      ctx.drawImage(decoded,0,0);
+      results.size=[decoded.naturalWidth,decoded.naturalHeight];
+      results.white=ctx.getImageData(2,2,1,1).data[0];
+      URL.revokeObjectURL(url);
+    }
+    return JSON.stringify(results);
+    """#
+    #endif
+
 }
 
 @objc(PipelineVision)

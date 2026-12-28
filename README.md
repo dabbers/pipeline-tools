@@ -65,6 +65,8 @@ Verify outputs using `inspect_file` or `pipeline-tools inspect`. Supply a relati
 
 Give agents a dedicated folder containing only files they may read and create. Returned text is visible to the client and may reach its model provider. Path checks do not provide OS sandboxing. Use trusted files and a restricted account. Avoid concurrently modifying directories during jobs. Large files, reverse video, complex expressions and archives can consume substantial memory or CPU.
 
+With a local transcription engine and subtitle renderer, use `video/auto-subtitles` for one-step captioning. `text/translate-subtitles` accepts SRT and WebVTT. `docs/translate-docx` translates individual Word text runs and preserves surrounding document structure. Review sentence continuity across formatting changes, line breaks and translated text length. Translation requires installed languages. Use `from` and `to` language codes.
+
 ## Markup and archives
 
 Select a local file, add the first action and expand its card. **Mark regions** in image or PDF redaction replaces the single rectangle with your selection. Move between PDF pages to mark more areas. **Draw signature** in PDF ink and **Annotate image** support freehand strokes. Preview the exported file before sharing.

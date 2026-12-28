@@ -42,6 +42,10 @@ struct AppleCommand {
         let text = try String(contentsOf: input, encoding: .utf8)
         switch action {
         case "translate":
+            if params["batch"] == "yes" {
+                let parts = try JSONDecoder().decode([String].self, from: Data(text.utf8))
+                return try await JSONEncoder().encode(LanguageTools.translateParts(parts, from: params["from"] ?? "", to: params["to"] ?? ""))
+            }
             return Data(try await LanguageTools.translate(text, from: params["from"] ?? "", to: params["to"] ?? "").utf8)
         case "abstract", "answer":
             let output = try await LanguageTools.run(instruction: action == "answer" ? params["question"] ?? "" : nil,

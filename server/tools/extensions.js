@@ -5,6 +5,7 @@ import { wasmMedia } from '../../shared/wasm-media.js';
 import { ocrTools } from '../../shared/ocr.js';
 import { fileURLToPath } from 'node:url';
 import { wifi } from '../../shared/developer.js';
+import { languageWorkflows } from './translation.js';
 import { nativeTools } from "./native.js";
 import { Worker } from 'node:worker_threads';
 import { documents } from '../../shared/documents.js';
@@ -69,3 +70,5 @@ if (!hasSubtitles || !installed('ffprobe')) {
     if (!extensions.some(t=>t.category===component.category && t.name===component.name)) extensions.push(component);
   }
 }
+
+extensions.push(...languageWorkflows(extensions));

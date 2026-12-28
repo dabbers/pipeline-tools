@@ -281,3 +281,52 @@ test('Apple Intelligence answers from a PDF and summarizes text',{skip:!appleMod
   const summary=await step('text/abstract',notes,{length:'one-line'});
   assert.match(summary.data,/trees|apple/i);
 });
+
+test('subtitle translation preserves WebVTT timing, styles, identifiers and line endings',async()=>{
+  const {translateCues}=await import('../server/tools/translation.js');
+  const input='WEBVTT\r\n\r\nNOTE leave this\r\n\r\nSpeaker\r\n00:01.100 --> 00:03.230 align:start\r\n<i>Hello</i>\r\n World \r\n';
+  const translated=await translateCues(input,async parts=>{
+    assert.deepEqual(parts,['Hello','World']);
+    return ['Hola','Mundo'];
+  });
+  assert.equal(translated,input.replace('Hello','Hola').replace('World','Mundo'));
+});
+
+test('Word translation preserves bold run, cells and non-text parts',async()=>{
+  const {translateWord}=await import('../server/tools/translation.js');
+  const {Document,Paragraph,TextRun,Table,TableRow,TableCell,Packer}=await import('docx');
+  const bold=new Paragraph({children:[new TextRun({text:'Monday',bold:true})]});
+  const row=new TableRow({children:[new TableCell({children:[new Paragraph('Tuesday')]})]});
+  const doc=await Packer.toBuffer(new Document({sections:[{children:[bold,new Table({rows:[row]})]}]}));
+  const result=await translateWord(doc,async parts=>parts.map(p=>p==='Monday'?'Lunes & más':'Martes'));
+  const output=await JSZip.loadAsync(result);
+  const xml=await output.file('word/document.xml').async('string');
+  assert.match(xml,/<w:b\b.*?Lunes &amp; más.*?<w:tc>.*?Martes/);
+  const original=await JSZip.loadAsync(doc);
+  assert.deepEqual(await output.file('word/styles.xml').async('nodebuffer'),await original.file('word/styles.xml').async('nodebuffer'));
+});
+
+test('Apple translates subtitle cues and editable Word text',{skip:!appleModels},async()=>{
+  const params={from:'en',to:'es'};
+  const words='The red apple is on the table.';
+  const time='00:00:01,500 --> 00:00:03,500';
+  const sub=await step('text/translate-subtitles',text('1\n'+time+'\n<i>'+words+'</i>\n'),params);
+  assert.ok(sub.data.includes(time));
+  assert.match(sub.data,/<i>.*manzana.*mesa.*<\/i>/i);
+  const doc=await step('pdf/word',await step('docs/markdown-pdf',text(words)));
+  const result=await step('docs/translate-docx',doc,params);
+  const zip=await JSZip.loadAsync(result.data);
+  assert.match(await zip.file('word/document.xml').async('string'),/manzana.*mesa/i);
+});
+
+test('spoken audio becomes visible automatic captions and audio is retained',{skip:!appleModels},async()=>{
+  const wav=await step('text/speech',text('Welcome to the garden. Today we are planting tomatoes.'));
+  const data=execFileSync('ffmpeg',['-v','error','-i','pipe:0','-f','lavfi','-i','color=size=320x240:duration=8',
+    '-shortest','-c:a','aac','-movflags','frag_keyframe+empty_moov','-f','mp4','pipe:1'],{input:wav.data});
+  const result=await step('video/auto-subtitles',{data,mimeType:'video/mp4'},{size:30});
+  const frame=execFileSync('ffmpeg',['-v','error','-i','pipe:0','-ss','0.6','-frames:v','1','-f','rawvideo',
+    '-pix_fmt','gray','pipe:1'],{input:result.data});
+  assert.ok(frame.some(pixel=>pixel>100));
+  const streams=JSON.parse(execFileSync('ffprobe',['-v','error','-show_streams','-of','json','pipe:0'],{input:result.data})).streams;
+  assert.ok(streams.some(s=>s.codec_type==='audio'));
+});

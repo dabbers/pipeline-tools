@@ -48,7 +48,12 @@ elif job == 'language':
     result.write_text(response['choices'][0]['message']['content'], encoding='utf8')
 elif job == 'translation':
     from argostranslate.translate import translate
-    result.write_text(translate(source.read_text(encoding='utf8'), options['from'], options['to']), encoding='utf8')
+    content = source.read_text(encoding='utf8')
+    if options.get('batch') == 'yes':
+        translated = json.dumps([translate(part, options['from'], options['to']) for part in json.loads(content)])
+    else:
+        translated = translate(content, options['from'], options['to'])
+    result.write_text(translated, encoding='utf8')
 elif job == 'transcription':
     from faster_whisper import WhisperModel
     weights = Path(os.environ['PIPELINE_WHISPER']).resolve(strict=True)

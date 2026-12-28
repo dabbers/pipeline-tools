@@ -7,15 +7,25 @@ import FoundationModels
 /// Summaries and rewrites from the language model built into the device. Nothing is sent anywhere.
 enum LanguageTools {
     static func translate(_ text: String, from: String, to: String) async throws -> String {
+        let results = try await translateParts([text], from: from, to: to)
+        return results[0]
+    }
+
+    static func translateParts(_ strings: [String], from: String, to: String) async throws -> [String] {
         guard #available(iOS 26, macOS 26, *) else { throw PipelineError.failed("Translation needs iOS or macOS 26.") }
-        guard !from.isEmpty, !to.isEmpty, !text.isEmpty else { throw PipelineError.failed("Enter text and both language codes.") }
+        guard !from.isEmpty, !to.isEmpty, !strings.isEmpty, strings.allSatisfy({ !$0.isEmpty }) else { throw PipelineError.failed("Enter text and both language codes.") }
         let source = Locale.Language(identifier: from)
         let target = Locale.Language(identifier: to)
         guard await LanguageAvailability().status(from: source, to: target) == .installed else {
             throw PipelineError.failed("This language pair isn't installed. Choose downloaded languages in system translation settings.")
         }
         let session = TranslationSession(installedSource: source, target: target)
-        return try await session.translate(text).targetText
+        var results = [String]()
+        for text in strings {
+            try Task.checkCancellation()
+            results.append(try await session.translate(text).targetText)
+        }
+        return results
     }
 
     static func run(instruction: String?, style: String, length: String, text: String, progress: @escaping @Sendable (Double) -> Void) async throws -> String {

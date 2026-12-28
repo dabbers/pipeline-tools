@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Pipeline Tools</title>
   <link rel="stylesheet" href="/styles.css">
   <script src="/pako.min.js"></script>
@@ -10,46 +10,37 @@
 <body>
   <header>
     <div class="header-content">
-      <h1>Pipeline Tools</h1>
-      <nav>
-        <button id="newPipelineBtn" class="btn btn-ghost">New Pipeline</button>
-        <button id="shareBtn" class="btn btn-secondary">Share Pipeline</button>
-        <button id="helpBtn" class="btn btn-ghost">Help</button>
-      </nav>
+      <details class="flow-menu">
+        <summary><h1 id="flowTitle">Pipeline Tools</h1><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></summary>
+        <nav>
+          <button id="newPipelineBtn">New Pipeline</button>
+          <button id="shrinkBtn">Shrink video</button>
+          <button id="shareBtn">Share Pipeline</button>
+          <button id="helpBtn">Help</button>
+          <label><input type="checkbox" id="showIntermediates"> Show intermediate results</label>
+        </nav>
+      </details>
+      <button id="editBtn" aria-pressed="false">Edit</button>
     </div>
   </header>
 
   <main>
-    <section class="workbench" aria-label="Tool catalog">
-      <div class="library-title">
-        <h2>Tool library</h2>
-        <input type="search" id="catalogSearch" placeholder="Search tools  ·  Ctrl / ⌘ K" aria-label="Search tools">
-      </div>
-      <div id="catalogTabs" aria-label="Categories"></div>
-      <div id="catalogTools"></div>
-      <div id="deviceActions"></div>
-      <p id="deviceStatus" role="status"></p>
-    </section>
     <div class="pipeline-container">
       <!-- Input Panel -->
       <section class="panel input-panel">
-        <h2>📥 Input</h2>
-        <div class="input-tabs">
-          <button class="tab-btn active" data-tab="upload">Upload</button>
-          <button class="tab-btn" data-tab="url">URL</button>
-          <button class="tab-btn" data-tab="text">Text</button>
+        <h2>Receive</h2>
+        <div class="receive">
+          <button id="recordVideo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4l2-3h6l2 3h4v13H3z M16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0"/></svg>Record Video</button>
+          <button id="pickPhotos"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h15v14H7z M3 16H2V3h15v1 M8 19l5-5 3 3 2-2 4 4 M12 11h.1"/></svg>Choose from Photos</button>
+          <button class="tab-btn" data-tab="upload" id="dropZone"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6a2 2 0 0 1 2-2h5l2 2h9a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2z M2 10h20"/></svg>Browse Files</button>
+          <button class="tab-btn" data-tab="url"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7 0l4-4a5 5 0 0 0-7-7l-2 2 M14 11a5 5 0 0 0-7 0l-4 4a5 5 0 0 0 7 7l2-2"/></svg>Fetch from URL</button>
+          <button class="tab-btn" data-tab="text"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7V4h16v3 M12 4v16 M8 20h8"/></svg>Enter Text</button>
         </div>
-        
+        <input type="file" id="fileInput" hidden multiple>
+        <input type="file" id="photoInput" hidden multiple accept="image/*,video/*">
+        <input type="file" id="videoInput" hidden capture="environment" accept="video/*">
         <div class="tab-content active" id="upload-tab">
-          <div class="drop-zone" id="dropZone">
-            <div class="drop-zone-content">
-              <span class="drop-icon">📁</span>
-              <p>Drag & drop files here, or click to browse</p>
-              <small class="drop-hint">Multiple files supported</small>
-              <input type="file" id="fileInput" hidden multiple>
-            </div>
-          </div>
-          <label class="checkbox-label"><input type="checkbox" id="batchMode"> Run separately on each file and save a ZIP</label>
+          <label class="checkbox-label" id="batchLabel" hidden><input type="checkbox" id="batchMode"> Run separately on each file and save a ZIP</label>
           <div id="fileList" class="file-list"></div>
         </div>
         
@@ -66,27 +57,29 @@
             <span id="byteCount">0 bytes</span>
           </div>
         </div>
+        <p id="receiveHint"></p>
+        <details class="utilities"><summary>More tools</summary><div id="deviceActions"></div></details>
+        <p id="deviceStatus" role="status"></p>
       </section>
 
       <!-- Pipeline Builder -->
       <section class="panel pipeline-panel">
-        <h2>🔧 Pipeline</h2>
+        <h2>Actions</h2>
         <div id="pipelineSteps" class="pipeline-steps"></div>
-        <button id="addStepBtn" class="btn btn-primary add-step-btn">+ Add Step</button>
+        <button id="addStepBtn" class="btn btn-primary add-step-btn">＋ Add Action</button>
+        <p id="flowPreview"></p>
       </section>
 
       <!-- Execute -->
       <div class="execute-section">
-        <button id="executeBtn" class="btn btn-execute">▶ Execute Pipeline</button>
-        <label class="checkbox-label">
-          <input type="checkbox" id="showIntermediates">
-          Show intermediate results
-        </label>
+        <span id="actionCount"></span>
+        <button id="executeBtn" aria-label="Run pipeline" title="Run pipeline">▶</button>
+        <span id="runHint" role="status"></span>
       </div>
 
       <!-- Output Panel -->
-      <section class="panel output-panel">
-        <h2>📤 Output</h2>
+      <section class="panel output-panel" hidden>
+        <h2>Result</h2>
         <div id="outputArea" class="output-area">
           <p class="placeholder-text">Execute the pipeline to see results</p>
         </div>
@@ -100,7 +93,7 @@
 
     <!-- Intermediates Panel -->
     <section id="intermediatesPanel" class="panel intermediates-panel hidden">
-      <h2>📊 Intermediate Results</h2>
+      <h2>Intermediate Results</h2>
       <div id="intermediatesContainer"></div>
     </section>
   </main>
@@ -109,12 +102,18 @@
   <div id="toolModal" class="modal hidden">
     <div class="modal-content">
       <div class="modal-header">
-        <h3>Select a Tool</h3>
+        <h3>Add Action</h3>
         <button class="modal-close">&times;</button>
       </div>
-      <input type="text" id="toolSearch" class="text-input" placeholder="Search tools...">
+    <section class="workbench" aria-label="Tool catalog">
+      <div class="library-title">
+
+        <input type="search" id="catalogSearch" placeholder="Search tools  ·  Ctrl / ⌘ K" aria-label="Search tools">
+      </div>
+      <div id="catalogTabs" aria-label="Categories"></div>
+      <div id="catalogTools"></div>
+    </section>
       <div class="compatible-hint" id="compatibleHint"></div>
-      <div id="toolList" class="tool-list"></div>
     </div>
   </div>
 
@@ -155,9 +154,9 @@
         <h4>Getting Started</h4>
         <ol>
           <li><strong>Add Input:</strong> Upload a file, enter a URL, or type text in the Input panel</li>
-          <li><strong>Build Pipeline:</strong> Click "+ Add Step" to add processing tools</li>
+          <li><strong>Build Pipeline:</strong> Click “Add Action” to add processing tools</li>
           <li><strong>Configure Tools:</strong> Set parameters for each tool in your pipeline</li>
-          <li><strong>Execute:</strong> Click "Execute Pipeline" to process your data</li>
+          <li><strong>Execute:</strong> Click the play button to process your data</li>
           <li><strong>Get Results:</strong> Download, copy, or use the output as input for another pipeline</li>
         </ol>
         

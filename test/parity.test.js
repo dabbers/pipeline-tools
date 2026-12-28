@@ -1,3 +1,4 @@
+import sharp from 'sharp';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PDFDocument } from 'pdf-lib';
@@ -77,7 +78,27 @@ test('video join retains audio and captions burn into the output', {skip: !insta
   assert.ok(streams.some(s=>s.codec_type==='audio'));
   assert.ok(Number(streams.find(s=>s.codec_type==='video').duration)>=1.9);
   const sub = await step('video/subtitles',merged,{srt:'1\n00:00:00,000 --> 00:00:01,000\nHello\n'});
-  assert.ok(sub.data.length>0);
+  const frame = time => execFileSync('ffmpeg',['-v','error','-i','pipe:0','-ss',time,
+    '-frames:v','1','-f','rawvideo','-pix_fmt','gray','pipe:1'],{input:sub.data});
+  assert.ok(frame('0.5').some(pixel=>pixel>80));
+  const after = frame('1.5');
+  assert.ok(after.length && after.every(pixel=>pixel<80));
+});
+
+test('Shrink video exports 480p with the selected codec and audio',{skip:!installed('ffmpeg') || !installed('ffprobe')},async()=>{
+  const buffer=execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','testsrc2=size=960x720:duration=0.4',
+    '-f','lavfi','-i','sine=duration=0.4','-f','matroska','pipe:1'],{maxBuffer:4194304});
+  const canHEVC=getAllTools().video.find(t=>t.name==='compress').params.some(p=>p.name==='codec');
+  const params=canHEVC?{quality:'high',codec:'hevc'}:{quality:'high'};
+  const {result}=await executePipeline({steps:[
+    {id:'a',tool:'video/compress',params,input:{type:'upload'}},
+    {id:'b',tool:'video/resize',params:{preset:'480p'},input:{type:'previous'}}
+  ]},{file:{buffer,mimetype:'video/x-matroska'}});
+  const streams=JSON.parse(execFileSync('ffprobe',['-v','error','-show_streams','-of','json','pipe:0'],{input:result.data})).streams;
+  const video=streams.find(s=>s.codec_type==='video');
+  assert.equal(video.height,480);
+  assert.equal(video.codec_name,canHEVC?'hevc':'h264');
+  assert.ok(streams.some(s=>s.codec_type==='audio'));
 });
 
 test('reference maps cover every named Mac and Windows entry',async()=>{
@@ -118,6 +139,35 @@ test('editable document round trip through LibreOffice', {skip:process.env.PIPEL
   const word=await step('pdf/word',pdf);
   const converted=await step('docs/docx',word);
   assert.match((await step('pdf/text',converted)).data,/Meeting notes/);
+});
+
+test('macOS speech produces PCM samples', {skip:process.platform!=='darwin'},async()=>{
+  const wav=await step('text/speech',text('Pipeline Tools'));
+  assert.equal(wav.data.toString('ascii',8,12),'WAVE');
+  assert.ok(wav.data.subarray(1000).some(byte=>byte!==0));
+});
+
+test('Apple Vision reads generated pixels', {skip:!getAllTools().image.some(t=>t.name==='vision-ocr')},async()=>{
+  const data=await sharp(Buffer.from('<svg width="500" height="140"><rect width="500" height="140" fill="white"/><text x="30" y="90" font-family="Arial" font-size="70">HELLO</text></svg>')).png().toBuffer();
+  const input={data,mimeType:'image/png'};
+  assert.match((await step('image/vision-ocr',input)).data,/HELLO/i);
+  await assert.rejects(step('image/blur-faces',input),e=>e.message.includes('No faces'));
+});
+
+test('PDF split preserves groups, order and partial final groups',async()=>{
+  const source=await PDFDocument.create();
+  for(const width of [101,102,103]) source.addPage([width,100]);
+  const input={mimeType:'application/pdf',data:await source.save()};
+  async function groups(params) {
+    const zip=await JSZip.loadAsync((await step('pdf/split',input,params)).data);
+    return Promise.all(Object.values(zip.files).map(async file=>{
+      const pdf=await PDFDocument.load(await file.async('uint8array'));
+      return pdf.getPages().map(page=>page.getWidth());
+    }));
+  }
+  assert.deepEqual(await groups({every:2}),[[101,102],[103]]);
+  assert.deepEqual(await groups({ranges:'3, 1-2'}),[[103],[101,102]]);
+  await assert.rejects(groups({ranges:'1-4'}),e=>e.message.includes('Invalid page range'));
 });
 
 test('raster compression and PDF image formats',async()=>{

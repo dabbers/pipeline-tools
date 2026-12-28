@@ -1,3 +1,4 @@
+import { visionTools } from '../../shared/vision.js';
 import { execFileSync } from 'node:child_process';
 import { join, isAbsolute } from 'node:path';
 import { readFile, writeFile, rename } from 'node:fs/promises';
@@ -9,6 +10,13 @@ import { raster, png, extract } from '../../shared/documents.js';
 import { tool, choice, string } from '../../shared/components.js';
 
 export const nativeTools = [];
+if (process.platform === 'darwin') {
+  nativeTools.push(tool('text/speech','Export WAV using the macOS system voice',
+    input => processFiles(input,async (dir,_,command)=>{
+      await command('/usr/bin/say',['-f','source0','-o','speech.wav','--data-format=LEI16@22050']);
+      return {type:'audio',mimeType:'audio/wav',data:await readFile(join(dir,'speech.wav'))};
+    }),[],'text','audio'));
+}
 if (installed('tesseract')) {
   nativeTools.push(tool('pdf/searchable','OCR scanned pages with Tesseract and create a searchable PDF',
     input => processFiles(input,async (dir,_,command) => {
@@ -78,4 +86,13 @@ if (python && isAbsolute(python) && existsSync(python)) {
       return output==='image' ? {type:'image',mimeType:'image/png',data} : {type:'text',data:data.toString('utf8')};
     }),params,input,output));
   }
+}
+
+const vision = fileURLToPath(new URL('../../apps/bin/pipeline-vision',import.meta.url));
+if (process.platform==='darwin' && existsSync(vision)) {
+  const components = visionTools((action,data)=>processFiles({data},async (dir,_,command)=>{
+    await command(vision,[action]);
+    return readFile(join(dir,'result'));
+  }));
+  nativeTools.push(...components.filter(t=>!nativeTools.some(other=>other.category===t.category && other.name===t.name)));
 }

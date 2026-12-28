@@ -1,0 +1,7 @@
+import { execFileSync } from 'node:child_process';
+import { mkdirSync } from 'node:fs';
+
+if (process.platform !== 'darwin') throw Error('Build Apple Vision on macOS');
+mkdirSync('apps/bin',{recursive:true});
+execFileSync('xcrun',['swiftc','-parse-as-library','-O','ios/App/App/VisionTools.swift',
+  '-o','apps/bin/pipeline-vision'],{stdio:'inherit'});

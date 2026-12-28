@@ -32,7 +32,19 @@ test('MCP discovery and chained execution via stdio', async t => {
   }));
   t.after(() => client.close());
   const call = (name, args) => client.callTool({ name, arguments: args });
-  assert.equal((await client.listTools()).tools.length, 2);
+  await writeFile(join(root,'hello.txt'),'hello');
+  await writeFile(join(root,'.hidden'),'hidden');
+  const files=JSON.parse((await call('list_files',{})).content[0].text);
+  assert.deepEqual(files.files,[{name:'hello.txt',type:'text',bytes:5}]);
+  assert.ok((await call('list_files',{folder:'..'})).isError);
+  const plan={files:['hello.txt'],steps:[{tool:'text/uppercase'}],output:'result.txt'};
+  assert.equal(JSON.parse((await call('validate_pipeline',plan)).content[0].text).outputType,'text');
+  await assert.rejects(readFile(join(root,'result.txt')),/ENOENT/);
+  assert.ok((await call('validate_pipeline',{...plan,steps:[{tool:'image/rotate'}]})).isError);
+  assert.ok((await call('validate_pipeline',{...plan,batch:true,steps:[{tool:'files/zip'}]})).isError);
+  assert.ok(!(await call('run_pipeline',plan)).isError);
+  assert.equal(await readFile(join(root,'result.txt'),'utf8'),'HELLO');
+  assert.ok((await call('validate_pipeline',plan)).isError);
   const list = await call('list_tools', { query: 'csv-json' });
   assert.match(list.content[0].text, /developer\/csv-json/);
   const result = await call('run_pipeline', {
@@ -97,6 +109,13 @@ test('batch rename keeps original extensions and duplicate order', async t => {
   const duplicates = await run({ files, steps: [{ tool: 'files/duplicates' }] }, root);
   assert.deepEqual(JSON.parse(duplicates.data), [[1,2]]);
   await run({ files, steps: [{ tool: 'files/rename', params: { prefix: 'batch' } }], output: 'batch.zip' }, root);
+  const params={template:'{n}_{name}',find:'o',replace:'x',case:'upper',start:8,digits:3};
+  const rename={files,steps:[{tool:'files/rename',params}],output:'names.zip'};
+  await run(rename,root);
+  const named=await JSZip.loadAsync(await readFile(join(root,'names.zip')));
+  assert.deepEqual(Object.keys(named.files),['008_XNE.txt','009_TWX.csv']);
+  params.template='../{name}';
+  await assert.rejects(run(rename,root),e=>e.message.includes('Invalid output name'));
   const archive = await JSZip.loadAsync(await readFile(join(root, 'batch.zip')));
   assert.deepEqual(Object.keys(archive.files), ['batch-1.txt', 'batch-2.csv']);
 });

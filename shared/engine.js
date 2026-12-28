@@ -2,6 +2,16 @@ import { referencesFor } from './reference.js';
 import { executeBatch } from './batch.js';
 import { register, parameters } from './components.js';
 
+export function detectType(mimeType) {
+  if (!mimeType) return 'binary';
+  if (mimeType.split(';')[0] === 'application/pdf') return 'pdf';
+  if (mimeType.startsWith('video/')) return 'video';
+  if (mimeType.startsWith('image/')) return 'image';
+  if (mimeType.startsWith('audio/')) return 'audio';
+  if (mimeType.startsWith('text/') || mimeType === 'application/json') return 'text';
+  return 'binary';
+}
+
 export function createEngine(catalog, toolExecutors, components, { allowUrl = false } = {}) {
   register(catalog, toolExecutors, components);
   for (const tools of Object.values(catalog)) {
@@ -233,16 +243,6 @@ export function createEngine(catalog, toolExecutors, components, { allowUrl = fa
       default:
         return null;
     }
-  }
-
-  function detectType(mimeType) {
-    if (!mimeType) return 'binary';
-    if (mimeType.split(';')[0] === 'application/pdf') return 'pdf';
-    if (mimeType.startsWith('video/')) return 'video';
-    if (mimeType.startsWith('image/')) return 'image';
-    if (mimeType.startsWith('audio/')) return 'audio';
-    if (mimeType.startsWith('text/') || mimeType === 'application/json') return 'text';
-    return 'binary';
   }
 
   function validatePipeline(pipeline) {

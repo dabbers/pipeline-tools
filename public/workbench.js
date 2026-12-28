@@ -1,6 +1,52 @@
+function actionIcon(category,name) {
+  const paths={
+    compress:'M3 3l7 7M4 10h6V4m11 17-7-7m6 0h-6v6',
+    resize:'M3 4h18v16H3zM3 9h18M8 9v11M16 9v11',
+    image:'M3 4h18v16H3zM3 17l6-6 5 5 3-3 4 4M16 8h.1',
+    video:'M3 6h13v12H3zM16 10l5-3v10l-5-3',
+    text:'M4 8V5h16v3M12 5v14M9 19h6',
+    audio:'M3 11v2m4-6v10m5-14v18m5-14v10m4-6v2',
+    pdf:'M5 3h10l4 4v14H5zM9 12h6M9 16h6'
+  };
+  const path=Object.hasOwn(paths,name)?paths[name]:Object.hasOwn(paths,category)?paths[category]:'M7 6l-5 6 5 6M17 6l5 6-5 6M14 4l-4 16';
+  return '<svg viewBox="0 0 24 24"><path d="'+path+'"/></svg>';
+}
+
 // Browser capabilities are activated by gestures. No server or agent can
 // start capture, read the clipboard, or silently upload a recording.
 function installWorkbench(app) {
+  const byId=id=>document.getElementById(id);
+  const menu=document.querySelector('.flow-menu');
+  document.addEventListener('click',e=>{
+    if (!menu.contains(e.target) || e.target.closest('nav button')) menu.open=false;
+  });
+  byId('editBtn').onclick=event=>{
+    const editing=document.body.classList.toggle('editing');
+    event.currentTarget.textContent=editing?'Done':'Edit';
+    event.currentTarget.setAttribute('aria-pressed',String(editing));
+  };
+  byId('shrinkBtn').onclick=()=>{
+    if (app.pipeline.steps.length && !confirm('Replace current actions with Shrink video?')) return;
+    const fields=app.tools.video.find(t=>t.name==='compress').params;
+    const compression=fields.some(p=>p.name==='crf')?{crf:23}:{quality:'high'};
+    if (fields.some(p=>p.name==='codec' && p.options.includes('hevc'))) compression.codec='hevc';
+    document.querySelector('.utilities').open=false;
+    app.pipeline.steps=[
+      {id:'compress',tool:'video/compress',params:compression,input:{type:'upload'}},
+      {id:'resize',tool:'video/resize',params:{preset:'480p'},input:{type:'previous'}}
+    ];
+    app.switchTab('upload');
+    app.renderPipeline();
+    app.syncToUrl(true);
+  };
+  for (const [id,input] of [['pickPhotos','photoInput'],['recordVideo','videoInput']]) {
+    const picker=byId(input);
+    byId(id).onclick=()=>picker.click();
+    picker.onchange=()=>{
+      if (picker.files.length) app.handleFilesSelect([...picker.files]);
+      picker.value='';
+    };
+  }
   const controls = document.getElementById('deviceActions');
   const status = document.getElementById('deviceStatus');
   const add = (label,fn) => {
@@ -21,15 +67,15 @@ function installWorkbench(app) {
   };
   const stopTracks = stream => stream.getTracks().forEach(t=>t.stop());
   let recording;
-  async function record(button,screen) {
+  async function record(button,screen,camera=false) {
     if (recording) {
       if (button===recording.button) recording.recorder.stop();
       else throw Error('Stop the current recording first');
       return;
     }
     const stream = screen ? await navigator.mediaDevices.getDisplayMedia({video:true,audio:true}) :
-      await navigator.mediaDevices.getUserMedia({audio:true});
-    const label=button.textContent;
+      await navigator.mediaDevices.getUserMedia({audio:true,video:camera});
+    const label=[...button.childNodes];
     try {
       const recorder=new MediaRecorder(stream);
       const chunks=[];
@@ -37,10 +83,10 @@ function installWorkbench(app) {
       recorder.onstop=()=>{
         stopTracks(stream);
         recording=null;
-        button.textContent=label;
-        const type=recorder.mimeType.split(';')[0] || (screen?'video/webm':'audio/webm');
-        const extension=type.endsWith('mp4') ? (screen?'mp4':'m4a') : 'webm';
-        if (chunks.length) use(new File(chunks, (screen?'screen.':'voice.')+extension,{type}));
+        button.replaceChildren(...label);
+        const type=recorder.mimeType.split(';')[0] || (screen||camera?'video/webm':'audio/webm');
+        const extension=type.endsWith('mp4') ? (screen||camera?'mp4':'m4a') : 'webm';
+        if (chunks.length) use(new File(chunks, (camera?'camera.':screen?'screen.':'voice.')+extension,{type}));
       };
       stream.getTracks()[0].onended=()=>{if(recorder.state!=='inactive') recorder.stop();};
       recorder.start(1000);
@@ -49,6 +95,10 @@ function installWorkbench(app) {
     } catch(err) {stopTracks(stream);throw err;}
   }
 
+  if (!window.localTools && navigator.mediaDevices?.getUserMedia && window.MediaRecorder) {
+    const button=byId('recordVideo');
+    button.onclick=()=>record(button,false,true).catch(error=>{status.textContent=error.message;});
+  }
   if (navigator.mediaDevices?.getDisplayMedia) {
     const screenshot=async(ocr)=>{
       const stream=await navigator.mediaDevices.getDisplayMedia({video:true});
@@ -95,7 +145,16 @@ function installWorkbench(app) {
     if (!app.pipeline.steps.length) app.addStep('pdf',app.tools.pdf.find(t=>t.name==='create'));
     camera.value='';
   };
-  add('Scan to PDF',()=>camera.click());
+  add('Scan to PDF',async()=>{
+    if (!window.localTools?.scan) return camera.click();
+    const pages = await window.localTools.scan();
+    if (!pages) return camera.click();
+    if (!pages.length) return;
+    app.switchTab('upload');
+    app.handleFilesSelect(pages);
+    if (!app.pipeline.steps.length) app.addStep('pdf',app.tools.pdf.find(t=>t.name==='create'));
+    status.textContent=pages.length+' scanned pages added';
+  });
   add('Pick map coordinates',async()=>{
     const response=await fetch('/countries.json');
     if(!response.ok) throw Error('Map data unavailable');
@@ -224,6 +283,14 @@ function installWorkbench(app) {
   const categories=Object.keys(app.tools).filter(k=>app.tools[k].length);
   let filter='all';
   const items=Object.values(app.tools).flat();
+  let before,after;
+  app.openCatalog=(input,output)=>{
+    before=input;
+    after=output;
+    search.value='';
+    filter='all';
+    draw();
+  };
   function draw() {
     grid.replaceChildren();
     const query=search.value.toLowerCase().trim();
@@ -237,6 +304,8 @@ function installWorkbench(app) {
       const button=document.createElement('button');
       button.className='catalog-card';
       button.dataset.id=id;
+      button.disabled=!!((before && !t.inputTypes.includes('binary') && !t.inputTypes.some(type=>before.includes(type))) ||
+        (after && !after.includes('binary') && !after.includes(t.outputType)));
       const caption=document.createElement('small');
       caption.textContent=t.category+'  /  '+t.outputType;
       const title=document.createElement('strong');
@@ -245,10 +314,9 @@ function installWorkbench(app) {
       detail.textContent=t.description;
       button.append(caption,title,detail);
       button.onclick=()=>{
-        if(!app.pipeline.steps.length) app.switchTab(t.inputTypes[0]==='text' && !t.multiInput ? 'text':'upload');
-        app.insertIndex=null;
+        if(!app.pipeline.steps.length && !app.inputFiles.size && app.inputType!=='url') app.switchTab(t.inputTypes[0]==='text' && !t.multiInput ? 'text':'upload');
         app.addStep(t.category,t);
-        document.querySelector('.pipeline-container').scrollIntoView({behavior:'smooth'});
+        app.insertIndex=null;
       };
       grid.append(button);
     }
@@ -263,9 +331,13 @@ function installWorkbench(app) {
   }
   search.oninput=draw;
   document.addEventListener('keydown',e=>{
+    if (e.key==='Escape') {
+      menu.open=false;
+      document.querySelectorAll('.modal').forEach(el=>el.classList.add('hidden'));
+    }
     if ((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k') {
       e.preventDefault();
-      search.focus();
+      app.showToolModal();
       search.select();
     }
   });

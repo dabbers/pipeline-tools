@@ -153,5 +153,5 @@ export const reference = [
 ].map(([platform,category,name,targets])=>({platform,category,name,ids:targets.split(',')}));
 
 export function referencesFor(id) {
-  return reference.filter(entry=>entry.ids.includes(id)).map(entry=>entry.platform+' / '+entry.category+' / '+entry.name);
+  return reference.filter(entry=>entry.ids.includes(id==='image/vision-ocr'?'image/ocr':id)).map(entry=>entry.platform+' / '+entry.category+' / '+entry.name);
 }

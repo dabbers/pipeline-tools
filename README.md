@@ -1,6 +1,6 @@
 # Pipeline Tools
 
-Build a pipeline by selecting input, adding tools in order and downloading the result. The website runs on its Node host. The desktop and iOS apps process files locally. The CLI and MCP server use the same Node execution engine without starting an HTTP server.
+Build a pipeline by selecting input, adding tools in order and downloading the result. The hosted website runs on Node. Use `npm run offline` for local browser processing without uploading files. The desktop and iOS apps process files locally. The CLI and MCP server use the same Node execution engine without starting an HTTP server.
 
 ## Run and build
 
@@ -13,14 +13,17 @@ Use Node 24 LTS and npm. Run `npm ci` in the project directory first. The server
 | Apple Silicon | `npm run desktop -- darwin arm64` | macOS .app |
 | Windows | `npm run desktop -- win32 x64` | Folder containing pipeline-tools.exe |
 | Linux | `npm run desktop -- linux x64` | Folder containing pipeline-tools |
-| iPhone and iPad | `npm run ios` then `npx cap open ios` | Capacitor project in ios/App for Xcode |
+| Native iPhone and iPad | Open `native-ios/PipelineTools.xcodeproj` in Xcode | SwiftUI editor, Shortcuts and share extension. See [native instructions](native-ios/README.md). |
+| Capacitor iPhone and iPad | `npm run ios` then `npx cap open ios` | Capacitor project in ios/App for Xcode |
+| Local browser | `npm run offline` | Static editor on 127.0.0.1 port 8000 or PORT. No upload or share API. |
+| Apple Vision helper | `npm run apple` | Builds the Swift helper for the local Node engine on macOS. Included automatically in native Mac packaging. |
 | Offline web assets | `npm run build` | www, used by iOS |
 | Tests | `npm test` | Engine, media, workspace and MCP tests |
 | Browser checks | `npm run build && node scripts/smoke.js` | Website and offline editor at 390px. Set CHROME_PATH to Chromium if needed. |
 
 Desktop builds are unsigned development packages. Keep their resources beside the executable. Cross-builds install the target's Sharp binaries. Use native macOS tooling for signing and notarization. For iOS choose a unique bundle ID and development team in Xcode, run on a device and verify the system share sheet before distribution. The generated Capacitor icon and splash assets are placeholders.
 
-Use the tool library to start a task or add another step. Search by action, tool ID or reference name with Ctrl/Command + K. To apply a pipeline independently to a folder of selected files, check **Run separately on each file**. The results arrive in one ZIP. Leave that box off for merges.
+In the shared editor, choose a source under **Receive**, then **Add Action**. Tap an action to configure it. **Edit** shows insertion, deletion and reordering controls. The title menu offers **Shrink video**, a preset that compresses and resizes to 480p. Use the play button to run. Search by action, tool ID or reference name with Ctrl/Command + K. To apply a pipeline independently to a folder of selected files, check **Run separately on each file**. The results arrive in one ZIP. Leave that box off for merges.
 
 The apps include PDFium, qpdf, English OCR, map data and a single-threaded FFmpeg WebAssembly fallback. Desktop and server prefer installed FFmpeg, ffprobe and Tesseract. The WASM media limit is 100 MiB of input per operation. Supported codecs and filters vary by build. Run `node scripts/fallback.js` to check the fallback independently. Before distributing packages, review third-party licenses, including GPL obligations for the FFmpeg core, and provide the required notices and corresponding source.
 
@@ -51,6 +54,8 @@ Example MCP configuration for a client supporting stdio. Replace both absolute p
 }
 ```
 
+Use `list_files` to page through workspace entries. Pass an optional relative `folder` and use the returned `next` value as `offset` for the next page. File names and sizes are visible to the client. Use `validate_pipeline` or `pipeline-tools validate` with the same request as execution to check parameters, file paths, declared types and output collisions. Validation infers types from extensions. It cannot confirm file contents, codec support or model availability.
+
 Call `list_tools` with an optional query such as `audio`. Pass IDs and typed parameters to `run_pipeline` using the same JSON as the CLI. Each step consumes the previous result. Multi-file operations must come first. Use either text or an ordered array of relative file paths. For binary output supply an unused filename at the workspace root. Existing files are never overwritten. URL sources and nested pipelines are excluded from the local agent interface.
 
 Give agents a dedicated folder containing only files they may read and create. Returned text is visible to the client and may reach its model provider. Path checks do not provide OS sandboxing. Use trusted files and a restricted account. Avoid concurrently modifying directories during jobs. Large files, reverse video, complex expressions and archives can consume substantial memory or CPU.
@@ -60,6 +65,7 @@ Give agents a dedicated folder containing only files they may read and create. R
 - `shared/components.js` defines the tool schema, parameter validation and registration. Each new component provides a category/name ID, description, executor, parameter specs and input/output types.
 - `shared/engine.js` handles pipeline data flow and step errors. `shared/catalog.js` carries existing schemas. Shared text, JSON and portable PDF operations live in shared.
 - `server/pipeline.js` assembles the Node catalog. Add Node-only components in server/tools/extensions.js or media.js. The API, web editor, desktop, CLI and MCP discover these at startup.
+- `native-ios/` contains the SwiftUI app with its own typed pipeline engine. Its dot-separated step IDs and saved flows are separate from the Node schema.
 - `apps/mobile.js` registers portable components and iOS browser adapters. Use Uint8Array for portable binary results. The editor in public renders the schema and switches between HTTP and in-process execution.
 
 ## Local integrations

@@ -1,5 +1,5 @@
 import JSZip from 'jszip';
-import { tool, string, choice } from './components.js';
+import { tool, string, choice, number } from './components.js';
 
 const types = ['text','audio','video','image','pdf','binary'];
 const json = value => ({ type:'text', data: JSON.stringify(value, null, 2) });
@@ -32,10 +32,22 @@ export function fileTools(hash, algorithms) {
     tool('files/storage','Rank selected files by size in bytes',({ files }) =>
       json(files.map((file,i) => ({ name:name(file,i), bytes:file.data.byteLength ?? new TextEncoder().encode(file.data).length }))
         .sort((a,b) => b.bytes-a.bytes)), [],types,'text',true),
-    archive('rename','Batch rename files in a ZIP',(file,i,p) => {
-      if (!/^[\w -]+$/.test(p.prefix)) throw Error('Use letters, digits, spaces, underscores or hyphens');
-      return p.prefix + '-' + (i+1) + (name(file,i).match(/\.[a-z0-9]+$/i)?.[0] ?? '');
-    }, [string('prefix')]),
+    archive('rename','Rename files in a ZIP. Use {name}, {n} or {date} in the template, or supply a prefix.',(file,i,p) => {
+      const original=name(file,i);
+      const extension=original.match(/\.[a-z0-9]+$/i)?.[0] ?? '';
+      let stem=original.slice(0,original.length-extension.length);
+      if (p.find) stem=stem.split(p.find).join(p.replace ?? '');
+      if (p.case==='lower') stem=stem.toLowerCase();
+      if (p.case==='upper') stem=stem.toUpperCase();
+      if (!Number.isInteger(p.start) || !Number.isInteger(p.digits)) throw Error('Numbering requires integers');
+      const fields={name:stem,n:String(p.start+i).padStart(p.digits,'0'),date:new Date().toISOString().slice(0,10)};
+      const template=p.template || (p.prefix ? p.prefix+'-{n}' : '{name}');
+      const target=template.replace(/\{(name|n|date)\}/g,(_,key)=>fields[key]);
+      if (!target.trim() || /^[. ]|[. ]$|[\\/<>:"|?*\x00-\x1f]/.test(target) ||
+          /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(target)) throw Error('Invalid output name');
+      return target+extension;
+    }, ['prefix','template','find','replace'].map(key=>({...string(key),required:false})).concat(
+      choice('case','keep','lower','upper'),number('start',1,0,99999999),number('digits',1,1,12))),
     archive('zip','Compress selected files into a ZIP',name),
     archive('organize','Organize downloads into folders in a new ZIP',(file,i) => file.type + '/' + name(file,i)),
     tool('files/list-zip','List ZIP entries',async ({ data }) =>

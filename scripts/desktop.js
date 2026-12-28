@@ -6,16 +6,17 @@ import { execFileSync } from 'node:child_process';
 const [platform = process.platform, arch = process.arch] = process.argv.slice(2);
 const cross = platform !== process.platform || arch !== process.arch;
 
+if (!cross && platform === 'darwin') await import('./apple.js');
 console.log(await packager({
   dir: '.', out: 'dist', name: 'Pipeline Tools', executableName: 'pipeline-tools',
   appBundleId: 'app.pipelinetools.desktop', electronVersion: '41.0.2',
   extendInfo: {
-    NSMicrophoneUsageDescription:'Record a clip when you select Record audio.',
-    NSCameraUsageDescription:'Capture a document when you choose Scan to PDF.'
+    NSMicrophoneUsageDescription:'Record sound when you choose to record video or audio.',
+    NSCameraUsageDescription:'Use the camera to record video or scan documents.'
   },
   platform, arch, overwrite: true, asar: false,
-  ignore: [/^\/(ios|data|uploads|temp|dist|www|test|scripts|\.github|public\/temp)(\/|$)/,
-    ...(cross ? [/^\/node_modules(\/|$)/] : [])],
+  ignore: [/^\/(native-ios|ios|data|uploads|temp|dist|www|test|scripts|\.github|public\/temp)(\/|$)/,
+    ...(cross ? [/^\/apps\/bin\//,/^\/node_modules(\/|$)/] : [])],
   prune: !cross,
   // Sharp ships platform-specific binaries as optional dependencies.
   afterCopy: cross ? [async ({ buildPath: dir }) => {

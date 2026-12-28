@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises';
+import { spawnSync } from 'node:child_process';
 import { wasmMedia } from '../../shared/wasm-media.js';
 import { ocrTools } from '../../shared/ocr.js';
 import { fileURLToPath } from 'node:url';
@@ -18,6 +20,11 @@ import { mediaTools, optional, installed } from './media.js';
 const hash = (file, algorithm = 'sha256') => createHash(algorithm).update(file.data).digest('hex');
 const png = async data => ({ type: 'image', mimeType: 'image/png', data: await data });
 
+const filters = installed('ffmpeg') ? spawnSync('ffmpeg',['-hide_banner','-filters'],
+  {encoding:'utf8',timeout:5000}).stdout || '' : '';
+const hasSubtitles = /\ssubtitles\s+V->V/.test(filters);
+const hasFlite = /\sflite\s+\|->A/.test(filters);
+
 export const extensions = [
   ...nativeTools,
   ...documents((...workerData) => new Promise((resolve, reject) => {
@@ -27,7 +34,10 @@ export const extensions = [
     worker.once('exit', () => reject(Error('PDF operation failed')));
   })),
   ...portable, ...optional,
-  ...(installed('ffmpeg') ? mediaTools.filter(t => t.category !== 'video' || t.name !== 'merge' || installed('ffprobe')) : []),
+  ...(installed('ffmpeg') ? mediaTools.filter(t =>
+    (t.name !== 'subtitles' || hasSubtitles) &&
+    (t.name !== 'speech' || (hasFlite && process.platform !== 'darwin')) &&
+    (t.category !== 'video' || t.name !== 'merge' || installed('ffprobe'))) : []),
   ...(!installed('tesseract') ? ocrTools({
     langPath:fileURLToPath(new URL('4.0.0_best_int/',import.meta.resolve('@tesseract.js-data/eng'))),
     cacheMethod:'none'
@@ -48,9 +58,9 @@ export const extensions = [
 ];
 
 // Fill only missing slots, so native and WASM builds expose the same IDs.
-if (!installed('ffmpeg') || !installed('ffprobe')) {
-  for (const component of wasmMedia()) {
-    if (installed('ffmpeg') && !(component.category==='video' && ['merge','info'].includes(component.name))) continue;
+if (!hasSubtitles || !installed('ffprobe')) {
+  for (const component of wasmMedia({},()=>readFile(new URL(import.meta.resolve('dejavu-fonts-ttf/ttf/DejaVuSans.ttf'))))) {
+    if (installed('ffmpeg') && !(component.category==='video' && ['merge','info','subtitles'].includes(component.name))) continue;
     if (!extensions.some(t=>t.category===component.category && t.name===component.name)) extensions.push(component);
   }
 }

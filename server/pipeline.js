@@ -1,7 +1,7 @@
 // Pipeline execution engine
 import { textTools } from './tools/text-tools.js';
 import { imageTools } from './tools/image-tools.js';
-import { videoTools } from './tools/video-tools.js';
+import { videoTools, hevc } from './tools/video-tools.js';
 import { pdfTools } from './tools/pdf-tools.js';
 import { jsonTools, setExecutePipeline } from '../shared/json-tools.js';
 import { TOOL_REGISTRY } from '../shared/catalog.js';
@@ -19,6 +19,9 @@ const toolExecutors = {
 
 
 const catalog = structuredClone(TOOL_REGISTRY);
+if (hevc) catalog.video.find(t=>t.name==='compress').params.push({
+  name:'codec',type:'select',options:['h264','hevc'],default:'h264',description:'Output codec'
+});
 catalog.video = catalog.video.filter(t =>
   (!['get-length','get-resolution','truncate-end'].includes(t.name) || installed('ffprobe')) &&
   (['get-length','get-resolution'].includes(t.name) || installed('ffmpeg')));

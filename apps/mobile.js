@@ -1,3 +1,5 @@
+import { Capacitor, registerPlugin } from '@capacitor/core';
+import { visionTools } from '../shared/vision.js';
 import { wifi } from '../shared/developer.js';
 import { mobileMedia } from "./mobile-media.js";
 import { fileTools } from '../shared/files.js';
@@ -50,9 +52,15 @@ async function render(input, { width, height, left, top, degrees, text, format =
   return { type: 'image', mimeType: blob.type, data: new Uint8Array(await blob.arrayBuffer()) };
 }
 
+const vision = Capacitor.isPluginAvailable('PipelineVision') ? registerPlugin('PipelineVision') : null;
+const apple = vision ? visionTools(async (action,data)=>{
+  const result = await vision.process({action,image:Buffer.from(data).toString('base64')});
+  return Buffer.from(result.data,'base64');
+}) : [];
+
 const engine = createEngine(catalog, { text: textTools, json: jsonTools }, [
   ...documents(async (...args) => protect(await (await fetch('/qpdf.wasm')).arrayBuffer(), ...args)),
-  ...mobileMedia, ...mobilePDF, ...portable,
+  ...apple, ...mobileMedia, ...mobilePDF, ...portable,
   ...fileTools(async ({data}, algorithm) => {
     const bytes = typeof data === 'string' ? new TextEncoder().encode(data) : data;
     const digest = await crypto.subtle.digest(algorithm === 'sha256' ? 'SHA-256' : 'SHA-512', bytes);
@@ -87,6 +95,11 @@ function encode(result) {
 }
 
 window.localTools = {
+  scan: vision && (async () => {
+    if (!(await vision.support()).scanner) return null;
+    const {pages} = await vision.scan();
+    return pages.map((page,i)=>new File([Buffer.from(page,'base64')],'scan-'+(i+1)+'.jpg',{type:'image/jpeg'}));
+  }),
   catalog: { categories: catalog },
   async execute(form) {
     const pipeline = JSON.parse(form.get('pipeline'));
@@ -106,9 +119,9 @@ window.localTools = {
     }
     return response;
   },
-  async save(blob, path) {
+  save: Capacitor.isNativePlatform() && (async (blob,path)=>{
     const data = Buffer.from(await blob.arrayBuffer()).toString('base64');
     const file = await Filesystem.writeFile({ path, data, directory: Directory.Cache });
     await Share.share({ files: [file.uri] });
-  }
+  })
 };

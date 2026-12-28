@@ -35,7 +35,7 @@ export function mediaComponents({ processFiles, readdir, join, readFile, writeFi
   return [
     ...(mobile ? [
       media('video/compress','Compress video to MP4', p=>['-c:v','libx264','-crf',String(p.crf),'-preset','ultrafast','-c:a','aac'],[number('crf',28,1,50)]),
-      media('video/resize','Resize proportionally by width', p=>['-vf','scale='+p.width+':-2'],[number('width',640,2,4096)]),
+      media('video/resize','Resize proportionally by width', p=>['-vf',p.preset?'scale=-2:'+parseInt(p.preset):'scale='+p.width+':-2'],[number('width',640,2,4096),{...choice('preset','480p','720p','1080p'),default:undefined}]),
       media('video/extract-audio','Extract audio as MP3',()=>['-vn'],[],'mp3'),
       media('video/extract-video','Mute video',()=>['-an']),
       tool('video/info','Inspect media streams',input=>processFiles(input,async (_,files,command)=>({

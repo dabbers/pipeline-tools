@@ -5,7 +5,7 @@ import { mediaComponents } from './media.js';
 
 const bytes = data => typeof data==='string' ? new TextEncoder().encode(data) : new Uint8Array(data);
 
-export function wasmMedia(options={}) {
+export function wasmMedia(options={}, loadFont) {
   async function processFiles(input, run) {
     const files = input.files ?? [input];
     if (files.reduce((sum,file)=>sum+file.data.length,0)>100*1024*1024) throw Error('WASM media limit is 100 MiB');
@@ -17,6 +17,12 @@ export function wasmMedia(options={}) {
       const names = files.map((_,i)=>'source'+i);
       for (const [i,file] of files.entries()) await worker.writeFile(names[i],bytes(file.data));
       const command = async (name,args)=>{
+        const captions = args.indexOf('subtitles=captions.srt');
+        if (captions >= 0) {
+          await worker.createDir('/fonts');
+          await worker.writeFile('/fonts/DejaVuSans.ttf',bytes(await loadFont()));
+          args[captions] += ":fontsdir=/fonts:force_style='FontName=DejaVu Sans'";
+        }
         if (name==='ffprobe') {
           const status = await worker.ffprobe([...args,'-o','probe.txt'],30000);
           if (status) throw Error(logs.join('\n') || 'Cannot inspect the clip');

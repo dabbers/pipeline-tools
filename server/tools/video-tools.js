@@ -1,11 +1,14 @@
 // Video processing tools using FFmpeg
-import { spawn } from 'child_process';
+import { spawn, spawnSync } from 'child_process';
 import fs from 'fs/promises';
 import path from 'path';
 import { v4 as uuidv4 } from 'uuid';
 
 import { tmpdir } from 'node:os';
-import { inputFlags } from './media.js';
+import { inputFlags, installed } from './media.js';
+export const hevc = installed('ffmpeg') && /\blibx265\b/.test(
+  spawnSync('ffmpeg',['-hide_banner','-encoders'],{encoding:'utf8',timeout:5000}).stdout || '');
+const encoder = codec => codec==='hevc' ? ['-c:v','libx265','-tag:v','hvc1'] : ['-c:v','libx264'];
 const TEMP_DIR = tmpdir();
 
 async function ensureTempDir() {
@@ -161,14 +164,15 @@ export const videoTools = {
     const crf = crfMap[quality] || 28;
     
     const result = await runFFmpeg(
-      ['-c:v', 'libx264', '-crf', String(crf), '-c:a', 'aac'],
+      [...encoder(params.codec), '-crf', String(crf), '-c:a', 'aac'],
       input.data
     );
     
     return {
       type: 'video',
       data: result,
-      mimeType: 'video/mp4'
+      mimeType: 'video/mp4',
+      codec: params.codec || 'h264'
     };
   },
 
@@ -177,9 +181,9 @@ export const videoTools = {
     
     if (params.preset) {
       const presetMap = {
-        '480p': '-1:480',
-        '720p': '-1:720',
-        '1080p': '-1:1080'
+        '480p': '-2:480',
+        '720p': '-2:720',
+        '1080p': '-2:1080'
       };
       scale = presetMap[params.preset];
     } else if (params.width && params.height) {
@@ -197,7 +201,7 @@ export const videoTools = {
     }
     
     const result = await runFFmpeg(
-      ['-vf', `scale=${scale}`, '-c:a', 'copy'],
+      ['-vf', `scale=${scale}`, ...encoder(input.codec), '-c:a', 'copy'],
       input.data
     );
     

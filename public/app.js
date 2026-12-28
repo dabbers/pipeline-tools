@@ -23,6 +23,7 @@ class PipelineApp {
     await this.loadTools();
     this.setupEventListeners();
     installWorkbench(this);
+    this.renderPipeline();
     if (!window.localTools) this.loadFromUrl();
   }
 
@@ -42,7 +43,7 @@ class PipelineApp {
   setupEventListeners() {
     // Tab switching
     document.querySelectorAll('.tab-btn').forEach(btn => {
-      btn.addEventListener('click', (e) => this.switchTab(e.target.dataset.tab));
+      btn.addEventListener('click', (e) => this.switchTab(e.currentTarget.dataset.tab));
     });
 
     // File upload
@@ -118,10 +119,6 @@ class PipelineApp {
       });
     });
 
-    // Tool search
-    document.getElementById('toolSearch').addEventListener('input', (e) => {
-      this.filterTools(e.target.value);
-    });
   }
 
   switchTab(tab) {
@@ -132,6 +129,7 @@ class PipelineApp {
       content.classList.toggle('active', content.id === `${tab}-tab`);
     });
     this.inputType = tab;
+    this.updateSummary();
   }
 
   handleFilesSelect(files) {
@@ -158,7 +156,7 @@ class PipelineApp {
       });
     }
     
-    this.inputType = 'upload';
+    this.switchTab('upload');
     this.renderFileList();
     this.renderPipeline();
   }
@@ -215,6 +213,7 @@ class PipelineApp {
     
     this.inputUrl = url;
     this.inputType = 'url';
+    this.updateSummary();
     
     const preview = document.getElementById('urlPreview');
     preview.classList.remove('hidden');
@@ -226,6 +225,7 @@ class PipelineApp {
     const text = document.getElementById('textInput').value;
     this.inputText = text;
     this.inputType = 'text';
+    this.updateSummary();
     
     document.getElementById('charCount').textContent = `${text.length} chars`;
     document.getElementById('byteCount').textContent = `${new Blob([text]).size} bytes`;
@@ -251,7 +251,7 @@ class PipelineApp {
   showToolModal(insertIndex = null) {
     this.insertIndex = insertIndex;
     const modal = document.getElementById('toolModal');
-    const toolList = document.getElementById('toolList');
+
     const compatibleHint = document.getElementById('compatibleHint');
     
     // Determine compatible input types (what the new step must accept)
@@ -295,55 +295,44 @@ class PipelineApp {
     }
     compatibleHint.textContent = hintParts.length ? `Must accept: ${hintParts.join(' • ')}` : '';
     
-    // Render tool list
-    toolList.innerHTML = '';
-    for (const [category, tools] of Object.entries(this.tools)) {
-      const categoryDiv = document.createElement('div');
-      categoryDiv.className = 'tool-category';
-      categoryDiv.dataset.category = category;
-      
-      categoryDiv.innerHTML = `<h4>${category}</h4>`;
-      
-      for (const tool of tools) {
-        // Check input compatibility: tool must accept what the previous step outputs
-        const inputCompatible = !compatibleInputTypes || tool.inputTypes.some(t => compatibleInputTypes.includes(t));
-        // Check output compatibility: tool must output what the next step accepts
-        const outputCompatible = !requiredOutputType || requiredOutputType.includes(tool.outputType);
-        const isCompatible = inputCompatible && outputCompatible;
-        const changesType = tool.outputType !== tool.inputTypes[0];
-        
-        const toolDiv = document.createElement('div');
-        toolDiv.className = `tool-item ${isCompatible ? '' : 'incompatible'}`;
-        toolDiv.dataset.tool = `${category}/${tool.name}`;
-        toolDiv.innerHTML = `
-          <h5>${tool.name}${changesType ? `<span class="type-change">→ ${tool.outputType}</span>` : ''}</h5>
-          <p>${tool.description}</p>
-        `;
-        
-        if (isCompatible) {
-          toolDiv.addEventListener('click', () => this.addStep(category, tool));
-        }
-        
-        categoryDiv.appendChild(toolDiv);
-      }
-      
-      toolList.appendChild(categoryDiv);
-    }
-    
-    document.getElementById('toolSearch').value = '';
+    this.openCatalog(compatibleInputTypes,requiredOutputType);
     modal.classList.remove('hidden');
+    document.getElementById('catalogSearch').focus();
   }
 
-  filterTools(query) {
-    const lowerQuery = query.toLowerCase();
-    document.querySelectorAll('.tool-item').forEach(item => {
-      const text = item.dataset.tool + ' ' + item.textContent.toLowerCase();
-      item.style.display = text.includes(lowerQuery) ? '' : 'none';
+  settings(step) {
+    const [category,name]=step.tool.split('/');
+    const def=this.tools[category]?.find(t=>t.name===name);
+    return (def?.params || []).flatMap(p=>{
+      const value=step.params[p.name] ?? p.default;
+      if (value===undefined || value==='' || p.secret || p.multiline || p.type==='boolean') return [];
+      if (p.name==='width' && step.params.preset) return [];
+      const label=String(value);
+      return [label.length>26?label.slice(0,25)+'…':label];
     });
-    document.querySelectorAll('.tool-category').forEach(cat => {
-      const hasVisible = Array.from(cat.querySelectorAll('.tool-item')).some(i => i.style.display !== 'none');
-      cat.style.display = hasVisible ? '' : 'none';
-    });
+  }
+
+  updateSummary() {
+    const steps=this.pipeline.steps;
+    const first=steps[0]?.tool.split('/');
+    const spec=first && this.tools[first[0]]?.find(t=>t.name===first[1]);
+    const title=steps.map(s=>s.tool).join('|')==='video/compress|video/resize'?'Shrink video':
+      steps.length===1?first[1].replaceAll('-',' '):'Pipeline Tools';
+    document.getElementById('flowTitle').textContent=title[0].toUpperCase()+title.slice(1);
+    document.getElementById('actionCount').textContent=steps.length+' action'+(steps.length===1?'':'s');
+    document.getElementById('batchLabel').hidden=this.inputFiles.size<2 || !!spec?.multiInput;
+    const accepts=type=>!spec || spec.inputTypes.includes('binary') || spec.inputTypes.includes(type);
+    document.getElementById('recordVideo').hidden=!accepts('video') && !document.getElementById('recordVideo').textContent.includes('Stop recording');
+    document.getElementById('pickPhotos').hidden=!accepts('video') && !accepts('image');
+    document.querySelector('[data-tab=text]').hidden=!accepts('text') && this.inputType!=='text';
+    document.getElementById('receiveHint').textContent=spec?
+      'This flow accepts '+spec.inputTypes.join(' or ')+(spec.multiInput?' files in selection order.':'.'):'';
+    const ready=this.inputType==='upload'?this.inputFiles.size>0:this.inputType==='url'?!!this.inputUrl:true;
+    document.getElementById('executeBtn').disabled=this.running || !steps.length || !ready;
+    document.getElementById('runHint').textContent=this.running?'Running…':!steps.length?'Add an action to get started.':
+      !ready?'Choose an input above.':'';
+    document.getElementById('flowPreview').textContent=steps.length?['input',...steps.map(step=>
+      [step.tool.split('/')[1],...this.settings(step)].join(' '))].join(' | '):'';
   }
 
   addStep(category, tool) {
@@ -399,11 +388,7 @@ class PipelineApp {
     const container = document.getElementById('pipelineSteps');
     container.innerHTML = '';
     
-    if (this.pipeline.steps.length === 0) {
-      container.innerHTML = '<p class="placeholder-text">Add tools to build your pipeline</p>';
-      return;
-    }
-    
+    this.updateSummary();
     this.pipeline.steps.forEach((step, index) => {
       // Add insert button before each step
       const insertBtn = document.createElement('button');
@@ -419,20 +404,22 @@ class PipelineApp {
       const stepDiv = document.createElement('div');
       stepDiv.className = 'pipeline-step';
       stepDiv.dataset.stepId = step.id;
+      stepDiv.dataset.category=category;
       
       stepDiv.innerHTML = `
         <div class="step-header">
-          <div class="step-title">
-            <span class="step-number">${index + 1}</span>
-            <span>${this.escapeHtml(name)}</span>
-          </div>
+          <button class="step-title" aria-expanded="false">
+            <span class="step-number" aria-hidden="true">${actionIcon(category,name)}</span>
+            <span>${this.escapeHtml(name.replaceAll('-',' '))}</span>
+            <span class="chips"></span>
+          </button>
           <div class="step-actions">
             <button class="move-up" title="Move up">↑</button>
             <button class="move-down" title="Move down">↓</button>
             <button class="delete-step" title="Delete">×</button>
           </div>
         </div>
-        <div class="step-content">
+        <div class="step-content collapsed">
           ${this.renderParams(step, toolDef, index)}
           <div class="step-type-indicator">
             ${toolDef?.inputTypes.join(' | ')} → ${toolDef?.outputType}
@@ -440,13 +427,19 @@ class PipelineApp {
         </div>
       `;
       
-      // Event listeners
-      stepDiv.querySelector('.step-header').addEventListener('click', (e) => {
-        if (!e.target.closest('.step-actions')) {
-          stepDiv.querySelector('.step-content').classList.toggle('collapsed');
-        }
-      });
-      
+      const toggle=stepDiv.querySelector('.step-title');
+      const content=stepDiv.querySelector('.step-content');
+      const refresh=()=>{
+        stepDiv.querySelector('.chips').replaceChildren(...this.settings(step).map(value=>{
+          const chip=document.createElement('span');
+          chip.textContent=value;
+          return chip;
+        }));
+      };
+      refresh();
+      toggle.onclick=()=>toggle.setAttribute('aria-expanded',String(!content.classList.toggle('collapsed')));
+      if (toolDef?.params.some(p=>p.required && step.params[p.name]===undefined)) toggle.click();
+
       stepDiv.querySelector('.delete-step').addEventListener('click', () => {
         this.pipeline.steps = this.pipeline.steps.filter(s => s.id !== step.id);
         this.renderPipeline();
@@ -504,7 +497,10 @@ class PipelineApp {
           let value = e.target.value;
           if (e.target.type === 'number') value = parseFloat(value);
           if (e.target.type === 'checkbox') value = e.target.checked;
-          step.params[e.target.dataset.param] = value;
+          if ((e.target.tagName==='SELECT' && !value) || (e.target.type==='number' && !Number.isFinite(value))) delete step.params[e.target.dataset.param];
+          else step.params[e.target.dataset.param] = value;
+          refresh();
+          this.updateSummary();
           this.syncToUrl(true);
         });
       });
@@ -607,7 +603,7 @@ class PipelineApp {
           const options = param.options.map(opt => 
             `<option value="${opt}" ${value === opt ? 'selected' : ''}>${opt}</option>`
           ).join('');
-          input = `<select data-param="${param.name}">${options}</select>`;
+          input = `<select data-param="${param.name}">${param.default===undefined && !param.required?'<option value="">Default</option>':''}${options}</select>`;
           break;
         case 'boolean':
           input = `<input type="checkbox" data-param="${param.name}" ${value ? 'checked' : ''}>`;
@@ -665,39 +661,19 @@ class PipelineApp {
       return;
     }
     
-    const executeBtn = document.getElementById('executeBtn');
-    executeBtn.disabled = true;
-    executeBtn.textContent = 'Executing...';
-    
+    this.running=true;
+    this.updateSummary();
+    document.getElementById('outputActions').classList.add('hidden');
+    document.getElementById('intermediatesPanel').classList.add('hidden');
     try {
       const formData = new FormData();
       
-      // Set input based on first step
-      if (this.pipeline.steps.length > 0) {
-        const existingInput = this.pipeline.steps[0].input || {};
-        // Preserve 'multi-upload' type if already set (for multi-file tools like PDF create)
-        const inputType = existingInput.type === 'multi-upload' ? 'multi-upload' : this.inputType;
-        this.pipeline.steps[0].input = { ...existingInput, type: inputType };
-        if (inputType === 'url') {
-          this.pipeline.steps[0].input.url = this.inputUrl;
-        } else if (inputType === 'text') {
-          this.pipeline.steps[0].input.value = this.inputText;
-        } else if (inputType === 'upload' && this.inputFiles.size > 0) {
-          // Default to first file if not specified
-          if (!this.pipeline.steps[0].input.fileId) {
-            const firstFileId = this.inputFiles.keys().next().value;
-            this.pipeline.steps[0].input.fileId = firstFileId;
-          }
-        }
-        // For multi-upload, ensure fileIds is set
-        if (inputType === 'multi-upload' && (!existingInput.fileIds || existingInput.fileIds.length === 0)) {
-          // Default to all files if none selected
-          this.pipeline.steps[0].input.fileIds = Array.from(this.inputFiles.keys());
-        }
-      }
-      
-      this.pipeline.batch = this.inputType==='upload' && document.getElementById('batchMode').checked;
-      formData.append('pipeline', JSON.stringify(this.pipeline));
+      // Keep input contents out of the saved editor state, including after a run.
+      const pipeline = this.definition();
+      const first = pipeline.steps[0];
+      if (first.input.type==='url') first.input.url=this.inputUrl;
+      if (first.input.type==='text') first.input.value=this.inputText;
+      formData.append('pipeline', JSON.stringify(pipeline));
       formData.append('options', JSON.stringify({
         returnIntermediates: document.getElementById('showIntermediates').checked
       }));
@@ -731,8 +707,11 @@ class PipelineApp {
       console.error('Execution error:', err);
       this.displayError([{ message: err.message }]);
     } finally {
-      executeBtn.disabled = false;
-      executeBtn.textContent = '▶ Execute Pipeline';
+      this.running=false;
+      this.updateSummary();
+      const output=document.querySelector('.output-panel');
+      output.hidden=false;
+      output.scrollIntoView({block:'start'});
     }
   }
 
@@ -834,7 +813,7 @@ class PipelineApp {
       filename = `output.${ext === 'octet-stream' ? 'bin' : ext}`;
     }
     
-    if (window.localTools) {
+    if (window.localTools?.save) {
       try { await window.localTools.save(blob, filename); }
       catch (error) { this.displayError([error]); }
       return;
@@ -908,6 +887,7 @@ class PipelineApp {
 
   clearAll() {
     document.getElementById('batchMode').checked=false;
+    clearTimeout(this.syncDebounceTimer);
     // Clear pipeline steps
     this.pipeline.steps = [];
     this.renderPipeline();
@@ -930,6 +910,7 @@ class PipelineApp {
     // Reset to upload tab
     this.switchTab('upload');
 
+    document.querySelector('.output-panel').hidden=true;
     // Clear output
     this.lastResult = null;
     document.getElementById('outputArea').innerHTML = '<p class="placeholder-text">Execute the pipeline to see results</p>';
@@ -941,6 +922,21 @@ class PipelineApp {
 
     // Clear URL params
     history.replaceState(null, '', window.location.pathname);
+  }
+
+  definition() {
+    const steps=this.pipeline.steps.map((step,index)=>{
+      const [category,name]=step.tool.split('/');
+      const multi=this.tools[category]?.find(t=>t.name===name)?.multiInput;
+      const input=multi ? {type:'multi-upload',fileIds:step.input?.fileIds} :
+        index ? {type:'previous'} : {type:this.inputType};
+      if (input.type==='upload' && this.inputFiles.has(step.input?.fileId)) input.fileId=step.input.fileId;
+      if (input.type==='upload' && !input.fileId) input.fileId=this.inputFiles.keys().next().value;
+      return {...step,input};
+    });
+    const batch=this.inputType==='upload' && !document.getElementById('batchLabel').hidden &&
+      document.getElementById('batchMode').checked;
+    return {...this.pipeline,steps,batch};
   }
 
   privatePipeline() {
@@ -974,7 +970,7 @@ class PipelineApp {
     const autoExecute = document.getElementById('autoExecute').checked;
     
     const payload = {
-      pipeline: this.pipeline,
+      pipeline: this.definition(),
       autoExecute
     };
     
@@ -1059,7 +1055,7 @@ class PipelineApp {
       
       // Only encode pipeline if there are steps
       if (this.pipeline.steps.length > 0) {
-        const pipelineJson = JSON.stringify(this.pipeline);
+        const pipelineJson = JSON.stringify(this.definition());
         const compressed = pako.deflate(pipelineJson);
         const encoded = btoa(String.fromCharCode.apply(null, compressed))
           .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');

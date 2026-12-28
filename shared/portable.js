@@ -16,6 +16,14 @@ const edit = (name, description, fn, params) => tool('pdf/' + name, description,
   return pdf(doc);
 }, params, 'pdf');
 
+function pageRange(range,count) {
+  const match=/^(\d+)(?:\s*-\s*(\d+))?$/.exec(range.trim());
+  if (!match) throw Error('Invalid page range');
+  const start=Number(match[1]), end=Number(match[2] ?? match[1]);
+  if (start<1 || end<start || end>count) throw Error('Invalid page range');
+  return Array.from({length:end-start+1},(_,i)=>start-1+i);
+}
+
 export const portable = [
   ...language, ...developer,
   transform('developer/csv-json', 'Convert CSV with headers to JSON', s => {
@@ -71,27 +79,26 @@ export const portable = [
   }, [], ['pdf','image'], 'pdf', true),
   tool('pdf/extract', 'Extract or reorder pages by number, e.g. 3,1,2', async ({ data }, { pages }) => {
     const source = await PDFDocument.load(data);
-    const indices = pages.split(',').flatMap(range=>{
-      const parts=range.trim().split('-').map(Number);
-      const [start,end=start]=parts;
-      if (parts.length>2 || !Number.isInteger(start) || !Number.isInteger(end) || start<1 || end<start || end>source.getPageCount()) throw Error('Invalid page range');
-      return Array.from({length:end-start+1},(_,i)=>start-1+i);
-    });
-    if (indices.some(n => !Number.isInteger(n) || n < 0 || n >= source.getPageCount())) throw Error('Invalid page number');
+    const indices=pages.split(',').flatMap(range=>pageRange(range,source.getPageCount()));
     const doc = await PDFDocument.create();
     for (const page of await doc.copyPages(source, indices)) doc.addPage(page);
     return pdf(doc);
   }, [string('pages')], 'pdf'),
-  tool('pdf/split', 'Split into one PDF per page in a ZIP archive', async ({ data }) => {
+  tool('pdf/split', 'Split into a ZIP by page count or ranges such as 1-3,4-6,8', async ({ data }, {every,ranges}) => {
     const source = await PDFDocument.load(data);
+    if (!Number.isInteger(every)) throw Error('Use a whole number of pages');
+    const count=source.getPageCount();
+    const groups=ranges?.trim() ? ranges.split(',').map(range=>pageRange(range,count)) :
+      Array.from({length:Math.ceil(count/every)},(_,i)=>pageRange((1+i*every)+'-'+Math.min((i+1)*every,count),count));
     const zip = new JSZip();
-    for (const i of source.getPageIndices()) {
+    for (const [i,indices] of groups.entries()) {
       const doc = await PDFDocument.create();
-      doc.addPage((await doc.copyPages(source, [i]))[0]);
-      zip.file('page-' + (i + 1) + '.pdf', await doc.save());
+      for (const page of await doc.copyPages(source,indices)) doc.addPage(page);
+      const label=every===1 && !ranges?.trim()?'page-':'part-';
+      zip.file(label+(i+1)+'.pdf',await doc.save());
     }
-    return { type: 'binary', mimeType: 'application/zip', data: await zip.generateAsync({ type: 'uint8array' }) };
-  }, [], 'pdf', 'binary'),
+    return { type:'binary',mimeType:'application/zip',data:await zip.generateAsync({type:'uint8array'}) };
+  },[number('every',1,1,100000),{...string('ranges'),required:false}],'pdf','binary'),
   edit('watermark', 'Stamp text on each page', (doc, p) => {
     for (const page of doc.getPages()) page.drawText(p.text, {
       x: page.getWidth() / 5, y: page.getHeight() / 3, size: 36, rotate: degrees(30), opacity: 0.35, color: rgb(.3,.3,.3)

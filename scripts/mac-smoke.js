@@ -1,6 +1,9 @@
 import sharp from 'sharp';
 import { _electron } from 'playwright-core';
-import { resolve } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { mkdtemp,readFile,rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join,resolve } from 'node:path';
 import assert from 'node:assert/strict';
 
 const executablePath = resolve(process.argv[2] || 'dist/Pipeline Tools-darwin-arm64/Pipeline Tools.app/Contents/MacOS/pipeline-tools');
@@ -58,6 +61,36 @@ try {
     if (indefinite.active || timed.active) throw Error('Power blocker leaked');
   });
   console.log('Timed and indefinite keep-awake sessions release independently');
+  const folder=await mkdtemp(join(tmpdir(),'pipeline-desktop-video-'));
+  try {
+    const source=join(folder,'source.mp4');
+    const output=join(folder,'downloaded.mp4');
+    execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','testsrc2=size=96x64:duration=0.4','-c:v','mpeg4',source]);
+    const bytes=await readFile(source);
+    await desktop.evaluate(async ({app,session,Menu},{data,folder,output})=>{
+      const items=Menu.getApplicationMenu().items.flatMap(item=>item.submenu?.items ?? []);
+      if (!items.some(item=>item.label.startsWith('Download video'))) throw Error('No video download menu');
+      const load=process.getBuiltinModule('node:module').createRequire(app.getAppPath()+'/apps/desktop.cjs');
+      const download=load('./video-download.cjs');
+      const isolated=session.fromPartition('download-fixture');
+      const url=new URL('https://fixture.invalid/video');
+      isolated.protocol.handle('https',request=>{
+        if (request.url!==url.href) return new Response('page',{headers:{'Content-Type':'text/html'}});
+        return new Response(Buffer.from(data,'base64'),{headers:{'Content-Type':'video/mp4'}});
+      });
+      try {
+        await download(isolated,new URL('/page',url),folder,()=>{throw Error('HTML accepted');})
+          .then(()=>{throw Error('HTML accepted');},error=>{if (!error.message.includes('direct HTTPS')) throw error;});
+        await download(isolated,url,folder,name=>{
+          if (name!=='video.mp4') throw Error('Wrong default file extension');
+          return output;
+        });
+      } finally {isolated.protocol.unhandle('https');}
+    },{data:bytes.toString('base64'),folder,output});
+    assert.ok((await readFile(output)).equals(bytes));
+    execFileSync('ffmpeg',['-v','error','-xerror','-i',output,'-f','null','-']);
+    console.log('Direct video download rejected HTML, preserved bytes and decoded');
+  } finally {await rm(folder,{recursive:true,force:true});}
   for (let attempt=0; attempt<4; attempt++) {
     const png=await desktop.evaluate(async ({app,Menu})=>{
       const load=process.getBuiltinModule('node:module').createRequire(app.getAppPath()+'/apps/desktop.cjs');

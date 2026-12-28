@@ -102,7 +102,7 @@ Restart the host or MCP server after changing configuration. For macOS apps laun
 | Feature | Requirements |
 | --- | --- |
 | Office conversions | LibreOffice on PATH as soffice and `PIPELINE_OFFICE=1`. Only enable for trusted documents. A separate temporary profile is used for each job. |
-| Download, print and full-page PNG | In the desktop app, paste an HTTPS URL into Text, then choose an action under Utilities and confirm the domain. Use direct video links, or install yt-dlp for supported sites with a single MP4 stream. Use only material you may download. |
+| Download, print and full-page PNG | In the desktop app, paste an HTTPS URL into Text, then choose an action under Utilities and confirm the domain. Use direct HTTPS video links up to 500 MiB, or install yt-dlp for supported sites with a single MP4 stream. Use only material you may download. |
 | Native Apple models | Build with Xcode 26 or newer. On macOS 26 or later, `text/translate` uses installed language codes such as `en` and `es`. `audio/transcribe` requires installed speech assets and FFmpeg and accepts a locale such as `en-US` with text, timestamps or SRT output. `text/abstract` and `text/answer` use Apple Intelligence when available. Explicitly enabled Python models take precedence for matching IDs. |
 | Face blur | Python environment with opencv-python-headless. Enable `faces`. Review every face before sharing. |
 | Background removal | OpenCV, numpy, onnxruntime and `PIPELINE_U2NET` pointing to local U²-Net ONNX weights. Enable `background`. |

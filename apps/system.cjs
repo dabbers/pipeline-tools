@@ -157,14 +157,8 @@ module.exports = function install(win,origin,downloader) {
         // Chromium handles direct video links without sharing local cookies.
         const {session:electronSession}=require('electron');
         const isolated=electronSession.fromPartition('video-'+randomBytes(8).toString('hex'));
-        isolated.once('will-download',(event,item)=>{
-          if (!item.getMimeType().startsWith('video/')) {
-            event.preventDefault();
-            info('Direct video required','Use an HTTPS link to a video file or install yt-dlp for supported sites.');
-          }
-        });
-        isolated.downloadURL(url.href);
-        return;
+        return temporary(dir=>require('./video-download.cjs')(isolated,url,dir,async defaultPath=>
+          (await dialog.showSaveDialog(win,{defaultPath})).filePath));
       }
       const {filePath}=await dialog.showSaveDialog(win,{defaultPath:'video.mp4'});
       if (!filePath) return;

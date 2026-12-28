@@ -1,6 +1,6 @@
 // OS actions live in the native menu. The renderer, HTTP API and MCP server
 // have no bridge for running commands, reading the clipboard or changing settings.
-const { app, Menu, dialog, BrowserWindow, screen, powerSaveBlocker, shell, desktopCapturer } = require('electron');
+const { app, Menu, dialog, screen, powerSaveBlocker, shell, desktopCapturer } = require('electron');
 const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const { join } = require('node:path');
@@ -108,23 +108,16 @@ module.exports = function install(win,origin,downloader) {
       const {x,y}=screen.getCursorScreenPoint();
       await info('Screen coordinates','X '+x+'   Y '+y);
     }),
-    action('Print web page from Text input to PDF',async()=>{
-      const url=await urlFromEditor();
-      if (!url) return;
-      const page=new BrowserWindow({show:false,webPreferences:{
-        partition:'print-'+randomBytes(8).toString('hex'),sandbox:true,contextIsolation:true,
-        nodeIntegration:false,javascript:false,webSecurity:true
-      }});
-      try {
-        page.webContents.session.setPermissionRequestHandler((_,__,cb)=>cb(false));
-        page.webContents.session.on('will-download',event=>event.preventDefault());
-        page.webContents.setWindowOpenHandler(()=>({action:'deny'}));
-        await page.loadURL(url.href);
-        const pdf=await page.webContents.printToPDF({printBackground:true});
-        const {filePath}=await dialog.showSaveDialog(win,{defaultPath:'page.pdf'});
-        if (filePath) await writeFile(filePath,pdf,{flag:'wx'});
-      } finally { page.destroy(); }
-    }),
+    ...[['pdf','Print web page from Text input to PDF'],['png','Capture full web page from Text input to PNG']]
+      .map(([format,label])=>action(label,async()=>{
+        const url=await urlFromEditor();
+        if (!url) return;
+        const {filePath}=await dialog.showSaveDialog(win,{defaultPath:'page.'+format});
+        if (filePath) {
+          const data=await require('./page-capture.cjs').exportPage(url,format);
+          await writeFile(filePath,data,{flag:'wx'});
+        }
+      })),
     action('Download video from Text input',async()=>{
       const url=await urlFromEditor();
       if (!url) return;

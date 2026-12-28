@@ -2,7 +2,7 @@
 // IDs refer to runtime components. @ entries require a human gesture.
 export const reference = [
   ["Mac", "Video", "Download Video", "@download"],
-  ["Mac", "Video", "Burn In Subtitles", "video/subtitles"],
+  ["Mac", "Video", "Burn In Subtitles", "video/subtitles,video/subtitle-file"],
   ["Mac", "Video", "Change Speed", "video/speed"],
   ["Mac", "Video", "Extract Frames", "video/frames"],
   ["Mac", "Video", "Record Screen", "@record-screen"],

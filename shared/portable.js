@@ -1,7 +1,5 @@
 import { developer } from './developer.js';
 import { language } from "./language.js";
-import Papa from 'papaparse';
-import { diffLines } from 'diff';
 import { PDFDocument, degrees, rgb } from 'pdf-lib';
 import JSZip from 'jszip';
 import { tool, string, number } from './components.js';
@@ -26,27 +24,6 @@ function pageRange(range,count) {
 
 export const portable = [
   ...language, ...developer,
-  transform('developer/csv-json', 'Convert CSV with headers to JSON', s => {
-    const result = Papa.parse(s, { header: true, skipEmptyLines: true });
-    if (result.errors.some(e => e.code !== 'UndetectableDelimiter')) throw Error(result.errors[0].message);
-    return pretty(result.data);
-  }),
-  transform('developer/json-csv', 'Convert a JSON array to CSV', s => Papa.unparse(JSON.parse(s), { escapeFormulae: true })),
-  transform('developer/password', 'Generate a random password (input ignored)', (_, { length }) =>
-    Array.from(crypto.getRandomValues(new Uint8Array(length)), n =>
-      'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'[n % 64]).join(''), [number('length', 24, 8, 256)]),
-  transform('developer/unicode', 'Inspect Unicode code points', s =>
-    Array.from(s, c => c + ' U+' + c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')).join('\n')),
-  transform('developer/diff', 'Compare lines with another text', (s, p) => pretty(diffLines(s, p.other)), [string('other')]),
-  transform('developer/regex', 'List matches for a regular expression', (s, p) =>
-    pretty(Array.from(s.matchAll(new RegExp(p.pattern, 'gu')), m => ({ index: m.index, match: m[0], groups:m.slice(1), named:m.groups }))), [string('pattern')]),
-  transform('developer/jwt-decode', 'Read JWT header and claims without verifying authenticity', s => {
-    const parts = s.trim().split('.');
-    if (parts.length !== 3) throw Error('Expected a JWT');
-    const decode = part => JSON.parse(new TextDecoder().decode(Uint8Array.from(
-      atob(part.replaceAll('-', '+').replaceAll('_', '/')), c => c.charCodeAt(0))));
-    return pretty({ header: decode(parts[0]), claims: decode(parts[1]), verified: false });
-  }),
   transform('text/clean-link', 'Strip common tracking parameters', s => {
     let url = new URL(s);
     const destination = /(^|\.)google\.com$/.test(url.hostname) && url.pathname==='/url' ?

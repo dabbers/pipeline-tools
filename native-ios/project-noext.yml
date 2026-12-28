@@ -20,7 +20,7 @@ targets:
       - ../ios/App/App/AppleImage.swift
       - Shared
     preBuildScripts:
-      - name: Bundle shared PDF forms
+      - name: Bundle shared local actions
         script: |
           set -eu
           cd "$SRCROOT/.."
@@ -28,16 +28,17 @@ targets:
             echo "error: Run npm ci at the Pipeline Tools repository root first"
             exit 1
           fi
-          node_modules/esbuild/bin/esbuild apps/native-forms.js --bundle --minify --target=safari17 --outfile="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/native-forms.js"
+          node_modules/esbuild/bin/esbuild apps/native-actions.js --bundle --minify --target=safari17 --outfile="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/native-actions.js"
         inputFiles:
-          - $(SRCROOT)/../apps/native-forms.js
+          - $(SRCROOT)/../apps/native-actions.js
           - $(SRCROOT)/../shared/forms.js
+          - $(SRCROOT)/../shared/developer.js
           - $(SRCROOT)/../shared/components.js
           - $(SRCROOT)/../shared/ink.js
           - $(SRCROOT)/../package-lock.json
           - $(SRCROOT)/../node_modules
         outputFiles:
-          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/native-forms.js
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/native-actions.js
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.dabbers.PipelineTools

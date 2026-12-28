@@ -37,7 +37,7 @@ enum PipelineRunner {
     /// into one encode.
     static func run(steps: [Step], inputs: [PipeValue],
                     progress: @escaping @Sendable (Double) -> Void) async throws -> [PipeValue] {
-        var values = inputs
+        var values: [PipeValue] = inputs.isEmpty && steps.first?.generatesText == true ? [.text("")] : inputs
         var intermediates: [URL] = []
         let count = Double(steps.count)
         var index = 0

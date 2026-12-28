@@ -36,8 +36,5 @@ export const language = [
       case 'pascal':return text(parts.map(cap).join(''));
       default:return text(parts.map(cap).join(' '));
     }
-  },[choice('style','title','snake','kebab','camel','pascal')]),
-  tool('developer/lorem','Generate placeholder paragraphs',(_,p)=>text(Array.from({length:p.paragraphs},
-    ()=>'Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.').join('\n\n')),
-    [number('paragraphs',2,1,100)])
+  },[choice('style','title','snake','kebab','camel','pascal')])
 ];

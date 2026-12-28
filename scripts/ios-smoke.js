@@ -18,6 +18,18 @@ console.log('Simulator fixtures',dir);
 const cases = [
   'storage | input.png,clip.mp4 | file.storage',
   'duplicates | input.png,clip.mp4,input.png | file.duplicates',
+  'csv | text:name\\ccity\\nPat\\c"Paris\\c France" | text.csv-json',
+  'csvBack | text:[{"name":"Ada"}] | text.json-csv',
+  'table | text:name\\ccity\\nAda\\cLondon | text.csv-table',
+  'coordinates | text:0 0\\n0 1 | text.coordinates',
+  'regex | text:AA1 BB2 | text.regex pattern=([A-Z]+)([0-9])',
+  'diff | text:first | text.diff other=second',
+  'uuid |  | text.uuid version=v7 > text.inspect-uuid',
+  'unique |  | text.uuid count=8',
+  'password |  | text.password length=48',
+  'lorem |  | text.lorem paragraphs=3',
+  'claims | text:eyJhbGciOiJub25lIn0.eyJzdWIiOiJ0ZXN0In0. | text.jwt-decode',
+  'hex | text:🪐 | text.hex operation=encode > text.hex operation=decode',
   'unicode | text:🪐 | text.unicode',
   'link | text:https://example.org/?q=a%20b&utm_source=z#part | text.clean-link',
   'text | text:hello | text.uppercase > text.reverse',
@@ -81,6 +93,20 @@ const files=name=>readdirSync(join(dir,name)).map(f=>join(dir,name,f));
 const bytes=name=>readFileSync(files(name)[0]);
 assert.deepEqual(JSON.parse(bytes('duplicates')),[[1,3]]);
 assert.equal(JSON.parse(bytes('storage'))[0].bytes,readFileSync(join(dir,'clip.mp4')).length);
+assert.deepEqual(JSON.parse(bytes('csv')),[{name:'Pat',city:'Paris, France'}]);
+assert.match(bytes('csvBack').toString(),/^name\r?\nAda$/);
+assert.equal(bytes('table').toString(),'| name | city |\n| --- | --- |\n| Ada | London |');
+assert.equal(JSON.parse(bytes('coordinates'))[1].totalKm,111.195);
+assert.deepEqual(JSON.parse(bytes('regex'))[1].groups,['BB','2']);
+assert.ok(JSON.parse(bytes('diff')).some(change=>change.added && change.value==='second'));
+assert.equal(JSON.parse(bytes('uuid')).version,7);
+const ids=bytes('unique').toString().split('\n');
+assert.equal(new Set(ids).size,8);
+assert.ok(ids.every(id=>/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i.test(id)));
+assert.match(bytes('password').toString(),/^[a-zA-Z0-9_-]{48}$/);
+assert.equal(bytes('lorem').toString().split('\n\n').length,3);
+assert.deepEqual(JSON.parse(bytes('claims')),{header:{alg:'none'},claims:{sub:'test'},verified:false});
+assert.equal(bytes('hex').toString(),'🪐');
 assert.equal(bytes('unicode').toString(),'🪐 U+1FA90');
 assert.equal(bytes('link').toString(),'https://example.org/?q=a%20b#part');
 assert.equal(bytes('text').toString(),'OLLEH');

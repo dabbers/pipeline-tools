@@ -43,6 +43,11 @@ enum TextTools {
 
     private static func transform(_ step: Step, _ input: String) throws -> String {
         switch step.toolID {
+        case "text.csv-json", "text.json-csv", "text.csv-table", "text.diff", "text.regex", "text.hex",
+             "text.uuid", "text.inspect-uuid", "text.coordinates", "text.lorem", "text.password", "text.jwt-decode":
+            guard let tool = step.tool else { throw PipelineError.failed("Unknown text action.") }
+            let args = Dictionary(uniqueKeysWithValues: tool.params.map { ($0.key, step[$0.key]) })
+            return try SharedAction.run("developer/" + tool.name, data: input, params: args)
         case "text.unicode":
             return input.unicodeScalars.map { String($0) + String(format: " U+%04X", $0.value) }.joined(separator: "\n")
         case "text.clean-link":

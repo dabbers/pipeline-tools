@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		01564BF90E097BFB933F9AB1 /* TranscodePlan.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00A257D8F3E0A602B7C2051 /* TranscodePlan.swift */; };
 		09E18F1ED70AB4BDB33DB25F /* AudioRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19E2AA49CBF9B793DCB6B011 /* AudioRecorder.swift */; };
+		1C8544D383BF72AEE632BD32 /* SharedAction.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0436DD4AD6AA963125CCC21F /* SharedAction.swift */; };
 		309A387634E6CF9654071F84 /* OutputSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 389DB3C41083377E0BC5DA08 /* OutputSection.swift */; };
 		342854E52924E0633A6535EF /* SharedInbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B71233E06F25B9A2D21154E /* SharedInbox.swift */; };
 		3E29AC762B49B40E7522C71A /* SpeechTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = 912A4236C6C7B2B5E0523971 /* SpeechTools.swift */; };
@@ -42,6 +43,7 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		0436DD4AD6AA963125CCC21F /* SharedAction.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedAction.swift; sourceTree = "<group>"; };
 		08A999C522C9ED8DEFA44310 /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
 		19E2AA49CBF9B793DCB6B011 /* AudioRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioRecorder.swift; sourceTree = "<group>"; };
 		2388146596B33D362C07E39A /* PDFTools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PDFTools.swift; sourceTree = "<group>"; };
@@ -111,6 +113,7 @@
 				377E2A561CA3DA7B54D60C90 /* ImageTools.swift */,
 				6C77D91615302AE9F6EBDE9B /* LanguageTools.swift */,
 				2388146596B33D362C07E39A /* PDFTools.swift */,
+				0436DD4AD6AA963125CCC21F /* SharedAction.swift */,
 				912A4236C6C7B2B5E0523971 /* SpeechTools.swift */,
 				408E9F254E44D2E973E566F5 /* TextTools.swift */,
 				2AD3C9546E407F22E4FA3572 /* VideoTools.swift */,
@@ -201,7 +204,7 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = E6375E2A54DF9ACB82634AC2 /* Build configuration list for PBXNativeTarget "PipelineTools" */;
 			buildPhases = (
-				B8976BCDA0D4B82DBEC8EFE6 /* Bundle shared PDF forms */,
+				A76B738DBE5CBF553A8DEAC7 /* Bundle shared local actions */,
 				4FE496C0F39CA04335DBD716 /* Sources */,
 				A7523070D9E99A72616025D7 /* Resources */,
 			);
@@ -262,7 +265,7 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
-		B8976BCDA0D4B82DBEC8EFE6 /* Bundle shared PDF forms */ = {
+		A76B738DBE5CBF553A8DEAC7 /* Bundle shared local actions */ = {
 			isa = PBXShellScriptBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -270,22 +273,23 @@
 			inputFileListPaths = (
 			);
 			inputPaths = (
-				"$(SRCROOT)/../apps/native-forms.js",
+				"$(SRCROOT)/../apps/native-actions.js",
 				"$(SRCROOT)/../shared/forms.js",
+				"$(SRCROOT)/../shared/developer.js",
 				"$(SRCROOT)/../shared/components.js",
 				"$(SRCROOT)/../shared/ink.js",
 				"$(SRCROOT)/../package-lock.json",
 				"$(SRCROOT)/../node_modules",
 			);
-			name = "Bundle shared PDF forms";
+			name = "Bundle shared local actions";
 			outputFileListPaths = (
 			);
 			outputPaths = (
-				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/native-forms.js",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/native-actions.js",
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "set -eu\ncd \"$SRCROOT/..\"\nif [ ! -x node_modules/esbuild/bin/esbuild ]; then\n  echo \"error: Run npm ci at the Pipeline Tools repository root first\"\n  exit 1\nfi\nnode_modules/esbuild/bin/esbuild apps/native-forms.js --bundle --minify --target=safari17 --outfile=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/native-forms.js\"\n";
+			shellScript = "set -eu\ncd \"$SRCROOT/..\"\nif [ ! -x node_modules/esbuild/bin/esbuild ]; then\n  echo \"error: Run npm ci at the Pipeline Tools repository root first\"\n  exit 1\nfi\nnode_modules/esbuild/bin/esbuild apps/native-actions.js --bundle --minify --target=safari17 --outfile=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/native-actions.js\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
@@ -315,6 +319,7 @@
 				3FAF8452CDCB0DED80E84D97 /* PipelineToolsApp.swift in Sources */,
 				D051739CA1AB9AC8894837BE /* ScreenRecording.swift in Sources */,
 				739F59772D0EF61AAAAD00A9 /* SelfTest.swift in Sources */,
+				1C8544D383BF72AEE632BD32 /* SharedAction.swift in Sources */,
 				342854E52924E0633A6535EF /* SharedInbox.swift in Sources */,
 				3E29AC762B49B40E7522C71A /* SpeechTools.swift in Sources */,
 				B43CC261BC936E28839EFB2C /* StepRow.swift in Sources */,

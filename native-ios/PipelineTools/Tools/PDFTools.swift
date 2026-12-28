@@ -1,6 +1,5 @@
 import CoreText
 import PDFKit
-import JavaScriptCore
 import UIKit
 
 enum PDFTools {
@@ -77,13 +76,9 @@ enum PDFTools {
     // PDFKit can emit visible widgets without an AcroForm catalog. Use the
     // shared writer for both field creation and updates so other readers can edit them.
     private static func form(_ step: Step, _ value: PipeValue) throws -> PipeValue {
-        guard let url = value.url, let context = JSContext(),
-              let library = Bundle.main.url(forResource: "native-forms", withExtension: "js") else {
-            throw PipelineError.failed("Missing PDF form component.")
-        }
+        guard let url = value.url else { throw PipelineError.failed("Choose a PDF file.") }
         let data = try Data(contentsOf: url, options: .mappedIfSafe)
         guard data.count <= 32 * 1024 * 1024 else { throw PipelineError.failed("PDF forms are limited to 32 MiB.") }
-        context.evaluateScript(try String(contentsOf: library, encoding: .utf8))
         var args = Dictionary(uniqueKeysWithValues: (step.tool?.params ?? []).map { ($0.key, step[$0.key]) })
         var action = String(step.toolID.dropFirst(4))
         if action == "flatten" {
@@ -103,13 +98,7 @@ enum PDFTools {
             let json = try JSONSerialization.data(withJSONObject: [name: answer])
             args = ["fields": String(decoding: json, as: UTF8.self), "output": "editable"]
         }
-        context.objectForKeyedSubscript("processForm")?.call(withArguments: [data.base64EncodedString(), action, args])
-        if let error = context.exception ?? context.objectForKeyedSubscript("failure"), !error.isUndefined {
-            throw PipelineError.failed(error.toString() ?? "PDF form error.")
-        }
-        guard let result = context.objectForKeyedSubscript("output"), result.isString, let output = result.toString() else {
-            throw PipelineError.failed("The PDF form could not be processed.")
-        }
+        let output = try SharedAction.run("pdf/" + action, data: data.base64EncodedString(), params: args)
         if action == "form-fields" { return .text(output) }
         guard let bytes = Data(base64Encoded: output) else { throw PipelineError.failed("Invalid PDF output.") }
         let file = Temp.url(ext: "pdf")

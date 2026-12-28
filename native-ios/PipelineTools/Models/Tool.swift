@@ -58,6 +58,7 @@ struct Step: Identifiable, Codable, Equatable {
     var params: [String: String] = [:]
 
     var tool: Tool? { ToolRegistry.byID[toolID] }
+    var generatesText: Bool { ["text.password", "text.uuid", "text.lorem"].contains(toolID) }
 
     subscript(key: String) -> String {
         get { params[key] ?? tool?.params.first { $0.key == key }?.defaultValue ?? "" }
@@ -398,6 +399,27 @@ enum ToolRegistry {
              ]),
 
         // MARK: Text
+        Tool(.text, "csv-json", "Read a CSV table with headers as JSON", symbol: "tablecells", in: [.text], out: .text),
+        Tool(.text, "json-csv", "Convert a JSON array to CSV", symbol: "tablecells", in: [.text], out: .text),
+        Tool(.text, "csv-table", "Format CSV as a Markdown table", symbol: "tablecells", in: [.text], out: .text),
+        Tool(.text, "hex", "Convert UTF-8 text to or from hexadecimal", symbol: "number", in: [.text], out: .text,
+             [choice("operation", "Mode", ["encode", "decode"])]),
+        Tool(.text, "coordinates", "Convert coordinate pairs and measure distance along a route", symbol: "map",
+             in: [.text], out: .text),
+        Tool(.text, "regex", "List matches, groups and offsets", symbol: "text.magnifyingglass",
+             in: [.text], out: .text, [text("pattern", "Pattern")]),
+        Tool(.text, "diff", "Compare lines with another text", symbol: "text.badge.plus",
+             in: [.text], out: .text, [text("other", "Compare with")]),
+        Tool(.text, "lorem", "Generate placeholder paragraphs", symbol: "paragraphsign",
+             in: [.text], out: .text, [number("paragraphs", "Paragraphs", "2")]),
+        Tool(.text, "uuid", "Generate random or time-ordered UUIDs", symbol: "number", in: [.text], out: .text,
+             [choice("version", "Version", ["v4", "v7"]), number("count", "Count", "1")]),
+        Tool(.text, "inspect-uuid", "Inspect the version and creation time of a UUID", symbol: "clock",
+             in: [.text], out: .text),
+        Tool(.text, "jwt-decode", "Read JWT headers and claims without verifying authenticity", symbol: "doc.text",
+             in: [.text], out: .text),
+        Tool(.text, "password", "Generate a random password locally", symbol: "key",
+             in: [.text], out: .text, [number("length", "Length", "24")]),
         Tool(.text, "length", "Get character count", symbol: "number", in: [.text], out: .text),
         Tool(.text, "bytes", "Get byte count", symbol: "number", in: [.text], out: .text, [
             choice("encoding", "Encoding", ["utf-8", "utf-16", "ascii"]),

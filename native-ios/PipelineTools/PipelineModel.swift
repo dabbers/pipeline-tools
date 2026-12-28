@@ -114,7 +114,8 @@ final class PipelineModel {
         PipelineRunner.check(steps: steps, input: inputTypes)
     }
 
-    var canRun: Bool { !inputs.isEmpty && !steps.isEmpty && check.issues.isEmpty && !isRunning }
+    var needsInput: Bool { inputs.isEmpty && steps.first?.generatesText != true }
+    var canRun: Bool { !needsInput && !steps.isEmpty && check.issues.isEmpty && !isRunning }
 
     /// The step, if any, that merges several inputs into one result.
     var combiningStep: Step? { steps.first { ToolRegistry.combining.contains($0.toolID) } }

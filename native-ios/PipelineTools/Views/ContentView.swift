@@ -84,9 +84,15 @@ struct FlowEditorView: View {
         @Bindable var model = model
         ScrollViewReader { proxy in
             List {
-                InputSection(showPhotos: $showPhotos, showFiles: $showFiles, showURL: $showURL,
-                    recordScreen: screen.available ? startScreen : nil, onCapture: open)
-                    .disabled(screen.phase != .idle)
+                if model.steps.first?.generatesText == true && model.inputs.isEmpty {
+                    Section("Receive") {
+                        Label("No input needed", systemImage: "sparkles").foregroundStyle(.secondary)
+                    }
+                } else {
+                    InputSection(showPhotos: $showPhotos, showFiles: $showFiles, showURL: $showURL,
+                        recordScreen: screen.available ? startScreen : nil, onCapture: open)
+                        .disabled(screen.phase != .idle)
+                }
                 stepsSection
                 if let flow = model.currentFlow, editing || flow.thenShortcut != nil {
                     ThenShortcutSection(flow: flow, editing: editing)
@@ -424,7 +430,7 @@ private struct ActionBar: View {
     private var hint: String? {
         if model.steps.isEmpty { return editing ? "Add an action to get started." : "Tap Edit to add actions." }
         if !model.check.issues.isEmpty { return "Fix the highlighted action to continue." }
-        if model.inputs.isEmpty { return "Choose an input above, or share one into the app." }
+        if model.needsInput { return "Choose an input above, or share one into the app." }
         return nil
     }
 }

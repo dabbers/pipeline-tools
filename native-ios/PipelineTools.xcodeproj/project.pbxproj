@@ -25,6 +25,7 @@
 		8CF53C5F211EFF936549DFB3 /* CameraInput.swift in Sources */ = {isa = PBXBuildFile; fileRef = 962F22B72FFF0AFC2419AB7C /* CameraInput.swift */; };
 		90D8A85EAEBB0636A54946AB /* SpeechTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1D141A1828CCC24F9D945B6 /* SpeechTools.swift */; };
 		93EF5BDAD366BBDC5451D1BD /* PipelineRunner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32BA0CF15BB265DEE62C02BC /* PipelineRunner.swift */; };
+		9B56C2558E385CFEF9E2123C /* SharedAction.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A3350D1EEA3D76F01A04B76 /* SharedAction.swift */; };
 		9EA0A6D58ABA71B138AD0529 /* PipelineModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3B4F20CCA64B1C18BB80973 /* PipelineModel.swift */; };
 		A8DB75EFD325F507EA28FFBA /* VideoTranscoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB341310CA385FC195776BBE /* VideoTranscoder.swift */; };
 		B6569B9BFE21DC6D34301F91 /* InputSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = B99C0038363F1AC8AFD10A29 /* InputSection.swift */; };
@@ -85,6 +86,7 @@
 		70B0279E91EDA00B89D81DEC /* ImageTools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageTools.swift; sourceTree = "<group>"; };
 		7287F1DE67C9D1EE2A2AD449 /* StepRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StepRow.swift; sourceTree = "<group>"; };
 		737E0E9074EBA80610C95AB9 /* PipelineError.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PipelineError.swift; sourceTree = "<group>"; };
+		7A3350D1EEA3D76F01A04B76 /* SharedAction.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedAction.swift; sourceTree = "<group>"; };
 		80BEE0E965A72A1448587CE6 /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
 		8A27C52AF7E25B2A5D39746D /* LanguageTools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LanguageTools.swift; sourceTree = "<group>"; };
 		8B25B51E2673D3D53640B794 /* SelfTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SelfTest.swift; sourceTree = "<group>"; };
@@ -120,6 +122,7 @@
 				70B0279E91EDA00B89D81DEC /* ImageTools.swift */,
 				8A27C52AF7E25B2A5D39746D /* LanguageTools.swift */,
 				63D5607E0D2FFA8892445F40 /* PDFTools.swift */,
+				7A3350D1EEA3D76F01A04B76 /* SharedAction.swift */,
 				F1D141A1828CCC24F9D945B6 /* SpeechTools.swift */,
 				58C0BF993E781F2E1A588A87 /* TextTools.swift */,
 				2412FA916C79D3377AFA670D /* VideoTools.swift */,
@@ -262,7 +265,7 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = 5D8A5DF083B7EC4EB0CDB84C /* Build configuration list for PBXNativeTarget "PipelineTools" */;
 			buildPhases = (
-				7C59A27DADFA87FE774E50B0 /* Bundle shared PDF forms */,
+				4F5C4A75D2DB48047F3102C8 /* Bundle shared local actions */,
 				C953FF8196CB7C566089DC85 /* Sources */,
 				AFF46167BD213C58097A2A5E /* Resources */,
 				11C0088A26E4742A581260AA /* Embed Foundation Extensions */,
@@ -330,7 +333,7 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
-		7C59A27DADFA87FE774E50B0 /* Bundle shared PDF forms */ = {
+		4F5C4A75D2DB48047F3102C8 /* Bundle shared local actions */ = {
 			isa = PBXShellScriptBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -338,22 +341,23 @@
 			inputFileListPaths = (
 			);
 			inputPaths = (
-				"$(SRCROOT)/../apps/native-forms.js",
+				"$(SRCROOT)/../apps/native-actions.js",
 				"$(SRCROOT)/../shared/forms.js",
+				"$(SRCROOT)/../shared/developer.js",
 				"$(SRCROOT)/../shared/components.js",
 				"$(SRCROOT)/../shared/ink.js",
 				"$(SRCROOT)/../package-lock.json",
 				"$(SRCROOT)/../node_modules",
 			);
-			name = "Bundle shared PDF forms";
+			name = "Bundle shared local actions";
 			outputFileListPaths = (
 			);
 			outputPaths = (
-				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/native-forms.js",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/native-actions.js",
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "set -eu\ncd \"$SRCROOT/..\"\nif [ ! -x node_modules/esbuild/bin/esbuild ]; then\n  echo \"error: Run npm ci at the Pipeline Tools repository root first\"\n  exit 1\nfi\nnode_modules/esbuild/bin/esbuild apps/native-forms.js --bundle --minify --target=safari17 --outfile=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/native-forms.js\"\n";
+			shellScript = "set -eu\ncd \"$SRCROOT/..\"\nif [ ! -x node_modules/esbuild/bin/esbuild ]; then\n  echo \"error: Run npm ci at the Pipeline Tools repository root first\"\n  exit 1\nfi\nnode_modules/esbuild/bin/esbuild apps/native-actions.js --bundle --minify --target=safari17 --outfile=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/native-actions.js\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
@@ -393,6 +397,7 @@
 				D429DD8B9A62C3F024D7F0B7 /* PipelineToolsApp.swift in Sources */,
 				D9DDFC0183BCB83B9CCD88C1 /* ScreenRecording.swift in Sources */,
 				713B73229B6CEF1F13B6BDCB /* SelfTest.swift in Sources */,
+				9B56C2558E385CFEF9E2123C /* SharedAction.swift in Sources */,
 				FD088C4B2A4CF835A9146653 /* SharedInbox.swift in Sources */,
 				90D8A85EAEBB0636A54946AB /* SpeechTools.swift in Sources */,
 				66C6166FCF0B22EDCD99D957 /* StepRow.swift in Sources */,

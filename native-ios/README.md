@@ -9,7 +9,7 @@ A SwiftUI app that runs pipelines entirely on device, separate from the Capacito
 
 ## Build
 
-Run `npm ci` from the repository root before building with Xcode 27. Both projects bundle the shared local PDF form writer with esbuild. The app runs on iOS 17 or later. The Xcode projects are generated with [XcodeGen](https://github.com/yonaskolb/XcodeGen):
+Run `npm ci` from the repository root before building with Xcode 27. Both projects bundle the shared local PDF form writer and developer actions with esbuild. The app runs on iOS 17 or later. The Xcode projects are generated with [XcodeGen](https://github.com/yonaskolb/XcodeGen):
 
 ```sh
 xcodegen generate --spec project.yml        # app + share extension (needs an app group)

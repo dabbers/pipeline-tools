@@ -73,7 +73,7 @@ struct RunFlowIntent: AppIntent, ProgressReportingIntent {
                 inputs.append(.load(fileURL: url))
             }
         }
-        guard !inputs.isEmpty else {
+        guard !inputs.isEmpty || saved.steps.first?.generatesText == true else {
             throw PipelineError.failed("Give \"\(saved.name)\" some files or text to work on.")
         }
 

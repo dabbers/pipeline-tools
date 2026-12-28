@@ -33,6 +33,8 @@ try {
   await desktop.evaluate(({Menu})=>{
     const items=Menu.getApplicationMenu().items.flatMap(item=>item.submenu?.items ?? []);
     if (!items.some(item=>item.label.startsWith('Explore folder storage'))) throw Error('Missing storage command');
+    if (process.platform==='darwin' && process.arch==='arm64' &&
+        !items.some(item=>item.label.startsWith('External monitor controls'))) throw Error('Missing display controls');
     if (process.platform==='darwin' && !items.some(item=>item.label.startsWith('Clipboard history')))
       throw Error('Missing clipboard history command');
     if (process.platform==='darwin' && !items.some(item=>item.label.startsWith('Review an app cache')))

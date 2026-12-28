@@ -1,6 +1,6 @@
 // Only invoked from native menu clicks. Restrict all operations to fixed
 // settings and to applications explicitly chosen through the system picker.
-const { dialog, shell, app, globalShortcut, powerMonitor } = require('electron');
+const { dialog, shell, app, globalShortcut, powerMonitor, screen } = require('electron');
 const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const { realpath, stat } = require('node:fs/promises');
@@ -41,6 +41,9 @@ module.exports = function macUtilities(win, action, confirm, info) {
   }
 
   return [
+    ...(process.arch==='arm64' ? [
+      action('External monitor controls…',()=>require('./display.cjs').adjust({screen,dialog,win,info}))
+    ]:[]),
     action('Clipboard history…',clipboard.open),
     action('Stop and clear clipboard history',clipboard.stop),
     action('Show or hide hidden files in Finder',()=>changePreference('com.apple.finder','AppleShowAllFiles','Finder')),

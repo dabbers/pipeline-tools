@@ -1,26 +1,39 @@
 import Foundation
+import Translation
 #if canImport(FoundationModels)
 import FoundationModels
 #endif
 
 /// Summaries and rewrites from the language model built into the device. Nothing is sent anywhere.
 enum LanguageTools {
-    static func run(_ step: Step, text: String, progress: @escaping @Sendable (Double) -> Void) async throws -> String {
+    static func translate(_ text: String, from: String, to: String) async throws -> String {
+        guard #available(iOS 26, macOS 26, *) else { throw PipelineError.failed("Translation needs iOS or macOS 26.") }
+        guard !from.isEmpty, !to.isEmpty, !text.isEmpty else { throw PipelineError.failed("Enter text and both language codes.") }
+        let source = Locale.Language(identifier: from)
+        let target = Locale.Language(identifier: to)
+        guard await LanguageAvailability().status(from: source, to: target) == .installed else {
+            throw PipelineError.failed("This language pair isn't installed. Choose downloaded languages in system translation settings.")
+        }
+        let session = TranslationSession(installedSource: source, target: target)
+        return try await session.translate(text).targetText
+    }
+
+    static func run(instruction: String?, style: String, length: String, text: String, progress: @escaping @Sendable (Double) -> Void) async throws -> String {
         let input = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !input.isEmpty else { throw PipelineError.failed("There is no text to work on.") }
         #if canImport(FoundationModels)
-        if #available(iOS 26.0, *) {
-            return try await OnDevice.run(step, text: input, progress: progress)
+        if #available(iOS 26.0, macOS 26.0, *) {
+            return try await OnDevice.run(instruction: instruction, style: style, length: length, text: input, progress: progress)
         }
         #endif
-        throw PipelineError.failed("This step needs Apple Intelligence, which starts with iOS 26.")
+        throw PipelineError.failed("This step needs Apple Intelligence, which requires iOS or macOS 26.")
     }
 }
 
 #if canImport(FoundationModels)
-@available(iOS 26.0, *)
+@available(iOS 26.0, macOS 26.0, *)
 private enum OnDevice {
-    static func run(_ step: Step, text: String, progress: @escaping @Sendable (Double) -> Void) async throws -> String {
+    static func run(instruction: String?, style: String, length: String, text: String, progress: @escaping @Sendable (Double) -> Void) async throws -> String {
         let model = SystemLanguageModel.default
         switch model.availability {
         case .available: break
@@ -36,8 +49,8 @@ private enum OnDevice {
         // Roughly half of what the model can hold, leaving room for its answer.
         let budget = max(2000, min(model.contextSize, 16_000) * 3 / 2)
 
-        if step.toolID == "text.ask-ai" {
-            let instruction = step["instruction"].trimmingCharacters(in: .whitespacesAndNewlines)
+        if let instruction {
+            let instruction = instruction.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !instruction.isEmpty else { throw PipelineError.failed("Tell this step what to do with the text.") }
             guard text.count <= budget else {
                 throw PipelineError.failed(
@@ -48,8 +61,8 @@ private enum OnDevice {
                 prompt: "Instruction: \(instruction)\n\nText:\n\(text)")
         }
 
-        let bullets = step["style"] == "bullets"
-        let shape = switch (step["length"], bullets) {
+        let bullets = style == "bullets"
+        let shape = switch (length, bullets) {
         case ("one-line", _): "in one sentence of at most 25 words"
         case ("detailed", true): "as up to ten bullet points, each starting with \"- \", keeping the important names and numbers"
         case ("detailed", false): "in a few paragraphs that cover every main point and keep the important names and numbers"
@@ -74,7 +87,7 @@ private enum OnDevice {
             round += 1
         }
         let summary = try await respond(instructions: ask, prompt: pieces.first ?? text)
-        guard bullets, step["length"] != "one-line" else { return summary }
+        guard bullets, length != "one-line" else { return summary }
         // The model's bullets come back in mixed styles ("- -", "•", "*"); make them uniform.
         return summary.components(separatedBy: "\n").compactMap { line -> String? in
             let item = line.drop { "-*•–· \t".contains($0) }.trimmingCharacters(in: .whitespaces)

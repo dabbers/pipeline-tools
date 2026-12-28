@@ -1,4 +1,4 @@
-const { BrowserWindow, screen } = require('electron');
+const { BrowserWindow } = require('electron');
 const { randomUUID } = require('node:crypto');
 
 // Keep untrusted pages out of the editor's session and block active content.
@@ -25,15 +25,17 @@ async function fullPagePNG(contents) {
   client.attach('1.3');
   try {
     // Use one output pixel per CSS pixel even on Retina displays.
-    const {cssContentSize,cssVisualViewport} = await client.sendCommand('Page.getLayoutMetrics');
+    await client.sendCommand('Emulation.setScrollbarsHidden',{hidden:true});
+    await client.sendCommand('Emulation.setDeviceMetricsOverride',{
+      width:0,height:0,deviceScaleFactor:1,mobile:false
+    });
+    const {cssContentSize} = await client.sendCommand('Page.getLayoutMetrics');
     const width = Math.ceil(cssContentSize.width), height = Math.ceil(cssContentSize.height);
-    const ratio = screen
-      .getDisplayMatching(contents.getOwnerBrowserWindow().getBounds()).scaleFactor;
     if (!(width>0 && height>0) || width>16384 || height>32000 || width*height>32000000)
       throw Error('Page too large for PNG. Try printing to PDF.');
     const {data} = await client.sendCommand('Page.captureScreenshot',{
       format:'png',captureBeyondViewport:true,fromSurface:true,
-      clip:{x:0,y:0,width,height,scale:1/(ratio*cssVisualViewport.scale)}
+      clip:{x:0,y:0,width,height,scale:1}
     });
     return Buffer.from(data,'base64');
   } finally { if (client.isAttached()) client.detach(); }

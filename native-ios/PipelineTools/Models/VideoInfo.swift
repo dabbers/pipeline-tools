@@ -74,22 +74,6 @@ struct VideoInfo {
     }
 }
 
-enum PipelineError: LocalizedError {
-    case noVideoTrack
-    case trimTooLong
-    case cancelled
-    case failed(String)
-
-    var errorDescription: String? {
-        switch self {
-        case .noVideoTrack: "This file has no video track."
-        case .trimTooLong: "The trim steps remove the whole video."
-        case .cancelled: "Cancelled."
-        case .failed(let message): message
-        }
-    }
-}
-
 enum Format {
     static func bytes(_ count: Int64) -> String {
         ByteCountFormatter.string(fromByteCount: count, countStyle: .file)

@@ -16,6 +16,7 @@ enum SpeechTools {
         let words: [Word]
     }
 
+    #if os(iOS)
     private final class Transcript {
         var utterances: [Utterance] = []
         var lastText = ""
@@ -62,16 +63,29 @@ enum SpeechTools {
             }
         }
         if Task.isCancelled { throw PipelineError.cancelled }
+        return .text(try format(utterances, as: step["format"]))
+    }
+    #elseif os(macOS)
+    @available(macOS 26, *)
+    static func transcribe(_ url: URL, language: String, format: String) async throws -> String {
+        let locale = Locale(identifier: language)
+        let result = try await analyze(url, locale: locale, length: 1, progress: { _ in })
+        guard let result else { throw PipelineError.failed("Speech recognition unavailable for this language.") }
+        return try self.format(result, as: format)
+    }
+    #endif
+
+    private static func format(_ utterances: [Utterance]?, as format: String) throws -> String {
         let spoken = (utterances ?? []).filter { !$0.text.isEmpty }
         guard !spoken.isEmpty else { throw PipelineError.failed("No speech was found in the recording.") }
 
-        switch step["format"] {
+        switch format {
         case "timestamps":
-            return .text(spoken.map { "[\(clock($0.words.first?.start ?? 0))] \($0.text)" }.joined(separator: "\n"))
+            return spoken.map { "[\(clock($0.words.first?.start ?? 0))] \($0.text)" }.joined(separator: "\n")
         case "srt":
-            return .text(subtitles(spoken))
+            return subtitles(spoken)
         default:
-            return .text(spoken.map(\.text).joined(separator: " "))
+            return spoken.map(\.text).joined(separator: " ")
         }
     }
 
@@ -80,7 +94,7 @@ enum SpeechTools {
     }
 
     /// iOS 26's transcriber. Returns nil when it doesn't cover this device or language.
-    @available(iOS 26.0, *)
+    @available(iOS 26.0, macOS 26.0, *)
     private static func analyze(_ url: URL, locale: Locale, length: Double,
                                 progress: @escaping @Sendable (Double) -> Void) async throws -> [Utterance]? {
         guard SpeechTranscriber.isAvailable, let supported = await SpeechTranscriber.supportedLocale(equivalentTo: locale) else { return nil }
@@ -89,10 +103,14 @@ enum SpeechTools {
         // The first use of a language fetches its model from Apple; the audio itself stays on the device.
         var listened = 0.0
         if let request = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
+            #if os(macOS)
+            throw PipelineError.failed("Install the speech language in System Settings before transcribing.")
+            #else
             listened = 0.3
             let watch = request.progress.observe(\.fractionCompleted) { download, _ in progress(download.fractionCompleted * 0.3) }
             defer { watch.invalidate() }
             try await request.downloadAndInstall()
+            #endif
         }
         let base = listened
         let file = try AVAudioFile(forReading: url)
@@ -135,6 +153,7 @@ enum SpeechTools {
         return try await collector.value
     }
 
+    #if os(iOS)
     /// The older recognizer, kept on the device.
     private static func recognize(_ url: URL, locale: Locale, length: Double,
                                   progress: @escaping @Sendable (Double) -> Void) async throws -> [Utterance] {
@@ -196,6 +215,8 @@ enum SpeechTools {
         return transcript.utterances
     }
 
+    #endif
+
     private static func clock(_ seconds: Double) -> String {
         let total = Int(seconds)
         return total >= 3600
@@ -230,6 +251,7 @@ enum SpeechTools {
         }.joined(separator: "\n")
     }
 
+    #if os(iOS)
     // MARK: Text to speech
 
     private final class Recording: NSObject, AVSpeechSynthesizerDelegate {
@@ -295,4 +317,5 @@ enum SpeechTools {
         let job = AudioTools.Render(source, output: .aac(bitrate: 64_000 * min(2, source.channels)))
         return .file(try await AudioTools.render(job, progress: progress), type: .audio)
     }
+    #endif
 }

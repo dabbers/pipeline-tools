@@ -45,6 +45,12 @@ test('MCP discovery and chained execution via stdio', async t => {
   assert.ok(!(await call('run_pipeline',plan)).isError);
   assert.equal(await readFile(join(root,'result.txt'),'utf8'),'HELLO');
   assert.ok((await call('validate_pipeline',plan)).isError);
+  if (process.platform==='darwin' && process.env.PIPELINE_TEST_APPLE_MODELS==='1') {
+    const response=await call('run_pipeline',{text:'The red apple is on the table.',steps:[
+      {tool:'text/translate',params:{from:'en',to:'es'}},{tool:'text/uppercase'}
+    ]});
+    assert.match(JSON.parse(response.content[0].text).data,/MANZANA/);
+  }
   const list = await call('list_tools', { query: 'csv-json' });
   assert.match(list.content[0].text, /developer\/csv-json/);
   const result = await call('run_pipeline', {

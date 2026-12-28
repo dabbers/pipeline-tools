@@ -16,7 +16,7 @@ Use Node 24 LTS and npm. Run `npm ci` in the project directory first. The server
 | Native iPhone and iPad | Open `native-ios/PipelineTools.xcodeproj` in Xcode | SwiftUI editor, Shortcuts and share extension. See [native instructions](native-ios/README.md). |
 | Capacitor iPhone and iPad | `npm run ios` then `npx cap open ios` | Capacitor project in ios/App for Xcode |
 | Local browser | `npm run offline` | Static editor on 127.0.0.1 port 8000 or PORT. No upload or share API. |
-| Apple Vision helper | `npm run apple` | Builds the Swift helper for the local Node engine on macOS. Included automatically in native Mac packaging. |
+| Apple helper | `npm run apple` | Builds the Swift Vision, translation, speech and language helper for the local Node engine on macOS. Included automatically in native Mac packaging. |
 | Offline web assets | `npm run build` | www, used by iOS |
 | Tests | `npm test` | Engine, media, workspace and MCP tests |
 | Browser checks | `npm run build && node scripts/smoke.js` | Website and offline editor at 390px. Set CHROME_PATH to Chromium if needed. |
@@ -84,6 +84,7 @@ Restart the host or MCP server after changing configuration. For macOS apps laun
 | --- | --- |
 | Office conversions | LibreOffice on PATH as soffice and `PIPELINE_OFFICE=1`. Only enable for trusted documents. A separate temporary profile is used for each job. |
 | Download, print and full-page PNG | In the desktop app, paste an HTTPS URL into Text, then choose an action under Utilities and confirm the domain. Use direct video links, or install yt-dlp for supported sites with a single MP4 stream. Use only material you may download. |
+| Native Apple models | Build with Xcode 26 or newer. On macOS 26 or later, `text/translate` uses installed language codes such as `en` and `es`. `audio/transcribe` requires installed speech assets and FFmpeg and accepts a locale such as `en-US` with text, timestamps or SRT output. `text/abstract` and `text/answer` use Apple Intelligence when available. Explicitly enabled Python models take precedence for matching IDs. |
 | Face blur | Python environment with opencv-python-headless. Enable `faces`. Review every face before sharing. |
 | Background removal | OpenCV, numpy, onnxruntime and `PIPELINE_U2NET` pointing to local U²-Net ONNX weights. Enable `background`. |
 | Translation | argostranslate with the source and target language packs installed. Enable `translation`. |

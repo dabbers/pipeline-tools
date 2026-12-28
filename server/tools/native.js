@@ -5,7 +5,7 @@ import { readFile, writeFile, rename } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { PDFDocument } from 'pdf-lib';
-import { installed, processFiles } from './media.js';
+import { installed, processFiles, inputFlags } from './media.js';
 import { raster, png, extract } from '../../shared/documents.js';
 import { tool, choice, string } from '../../shared/components.js';
 
@@ -94,5 +94,27 @@ if (process.platform==='darwin' && existsSync(vision)) {
     await command(vision,[action]);
     return readFile(join(dir,'result'));
   }));
+  let features = [];
+  try {
+    features=execFileSync(vision,['capabilities'],{encoding:'utf8',timeout:5000,stdio:['ignore','pipe','ignore']}).trim().split(',');
+  } catch { /* Vision-only helpers predate capability discovery. */ }
+  for (const [feature,id,label,types,fields] of [
+    ['translation','text/translate','Translate using installed Apple languages',['text'],[string('from'),string('to')]],
+    ['language','text/answer','Answer a question about text or a PDF with Apple Intelligence',['text','pdf'],[string('question')]],
+    ['language','text/abstract','Summarize text or a PDF with Apple Intelligence',['text','pdf'],
+      [choice('length','short','one-line','detailed'),choice('style','paragraph','bullets')]],
+    ['speech','audio/transcribe','Transcribe with installed Apple Speech models',['audio','video'],
+      [{...string('language'),default:'en-US'},choice('format','text','timestamps','srt')]]
+  ]) {
+    if (!features.includes(feature) || (feature==='speech' && !installed('ffmpeg'))) continue;
+    components.push(tool(id,label,(source,options)=>processFiles(source,async (dir,_,command)=>{
+      if (source.type==='pdf') await writeFile(join(dir,'source0'),await extract(source.data,true));
+      if (feature==='speech') await command('ffmpeg',['-nostdin','-v','error',...inputFlags,'-i','source0',
+        '-vn','-ac','1','-ar','16000','-c:a','pcm_s16le','audio.wav']);
+      await writeFile(join(dir,'params.json'),JSON.stringify(options));
+      await command(vision,[id.split('/')[1]]);
+      return {type:'text',data:await readFile(join(dir,'result'),'utf8')};
+    }),fields,types,'text'));
+  }
   nativeTools.push(...components.filter(t=>!nativeTools.some(other=>other.category===t.category && other.name===t.name)));
 }

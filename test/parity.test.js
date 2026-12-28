@@ -256,3 +256,28 @@ test('Word image layout round trips through LibreOffice', {skip:process.env.PIPE
     assert.ok(i===1?left[0]>245&&left[1]<10:right[0]<10&&right[2]>245);
   });
 });
+
+const appleModels = process.platform==='darwin' && process.env.PIPELINE_TEST_APPLE_MODELS==='1';
+
+test('Apple Speech transcribes synthesized words with subtitle times',{skip:!appleModels},async()=>{
+  const wav=await step('text/speech',text('Welcome to the garden. Today we are planting tomatoes.'));
+  const result=await step('audio/transcribe',wav,{format:'srt',language:'en-US'});
+  assert.match(result.data,/00:00:\d\d,\d{3} --> 00:00:\d\d,\d{3}/);
+  assert.match(result.data,/garden/i);
+  assert.match(result.data,/tomato/i);
+});
+
+test('Apple Translation translates English to Spanish locally',{skip:!appleModels},async()=>{
+  const output=await step('text/translate',text('The red apple is on the table.'),{from:'en',to:'es'});
+  assert.match(output.data,/manzana/i);
+  assert.match(output.data,/mesa/i);
+});
+
+test('Apple Intelligence answers from a PDF and summarizes text',{skip:!appleModels},async()=>{
+  const notes=text('The garden club met on Tuesday. Members voted to plant exactly 37 apple trees near the river. The group will meet again next spring.');
+  const pdf=await step('docs/markdown-pdf',notes);
+  const answer=await step('text/answer',pdf,{question:'How many apple trees will the club plant? Respond with just the number.'});
+  assert.match(answer.data,/37/);
+  const summary=await step('text/abstract',notes,{length:'one-line'});
+  assert.match(summary.data,/trees|apple/i);
+});

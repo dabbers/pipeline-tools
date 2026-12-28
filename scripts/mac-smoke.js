@@ -18,31 +18,47 @@ try {
   await page.waitForSelector('#outputArea pre');
   assert.equal(await page.innerText('#outputArea pre'),'MAC TEST');
   console.log('Packaged Mac editor transformed text');
-  const png=await desktop.evaluate(async ({app,Menu,BrowserWindow})=>{
-    const load=process.getBuiltinModule('node:module').createRequire(app.getAppPath()+'/apps/desktop.cjs');
-    const {fullPagePNG,exportPage}=load('./page-capture.cjs');
-    const menu=Menu.getApplicationMenu().items.flatMap(item=>item.submenu?.items ?? []);
-    if (!menu.some(item=>item.label.startsWith('Capture full web page'))) throw Error('Missing page capture menu');
-    const view=new BrowserWindow({show:false,width:640,height:400,webPreferences:{javascript:false,sandbox:true}});
-    try {
-      const fixture=height=>'data:text/html,'+encodeURIComponent('<body style="margin:0;background:red"><div style="height:'+height+'px"></div><div style="height:100px;background:blue"></div>');
-      await view.loadURL(fixture(2400));
-      const result=await fullPagePNG(view.webContents);
-      await view.loadURL(fixture(40000));
-      await fullPagePNG(view.webContents).then(()=>{throw Error('Oversize accepted');},error=>{
-        if (!error.message.includes('too large')) throw error;
-      });
-      if (view.webContents.debugger.isAttached()) throw Error('Debugger leaked');
-      await exportPage(new URL('file:///'), 'png').then(()=>{throw Error('File URL accepted');},error=>{
-        if (!error.message.includes('HTTPS')) throw error;
-      });
-      return result.toString('base64');
-    } finally {view.destroy();}
-  });
-  const {info,data}=await sharp(Buffer.from(png,'base64')).removeAlpha().raw().toBuffer({resolveWithObject:true});
-  assert.equal(info.height,2500);
-  assert.deepEqual([...data.slice(0,3)],[255,0,0]);
-  assert.deepEqual([...data.slice(-3)],[0,0,255]);
+  if (process.env.PIPELINE_TEST_APPLE_MODELS==='1') {
+    await page.fill('#textInput','The red apple is on the table.');
+    await page.click('#addStepBtn');
+    await page.fill('#catalogSearch','translate');
+    await page.click('[data-id="text/translate"]');
+    await page.fill('[data-param="from"]','en');
+    await page.fill('[data-param="to"]','es');
+    await page.click('#executeBtn');
+    await page.waitForFunction(()=>/manzana/i.test(document.querySelector('#outputArea pre')?.textContent));
+    assert.match(await page.innerText('#outputArea pre'),/mesa/i);
+    console.log('Packaged Mac editor translated text using local Apple languages');
+  }
+  for (let attempt=0; attempt<4; attempt++) {
+    const png=await desktop.evaluate(async ({app,Menu,BrowserWindow})=>{
+      const load=process.getBuiltinModule('node:module').createRequire(app.getAppPath()+'/apps/desktop.cjs');
+      const {fullPagePNG,exportPage}=load('./page-capture.cjs');
+      const menu=Menu.getApplicationMenu().items.flatMap(item=>item.submenu?.items ?? []);
+      if (!menu.some(item=>item.label.startsWith('Capture full web page'))) throw Error('Missing page capture menu');
+      const view=new BrowserWindow({show:false,width:640,height:400,webPreferences:{javascript:false,sandbox:true}});
+      try {
+        const fixture=height=>'data:text/html,'+encodeURIComponent('<body style="margin:0;background:red"><div style="height:'+height+'px"></div><div style="height:100px;background:blue"></div>');
+        await view.loadURL(fixture(2400));
+        const result=await fullPagePNG(view.webContents);
+        await view.loadURL(fixture(40000));
+        await fullPagePNG(view.webContents).then(()=>{throw Error('Oversize accepted');},error=>{
+          if (!error.message.includes('too large')) throw error;
+        });
+        if (view.webContents.debugger.isAttached()) throw Error('Debugger leaked');
+        await exportPage(new URL('file:///'), 'png').then(()=>{throw Error('File URL accepted');},error=>{
+          if (!error.message.includes('HTTPS')) throw error;
+        });
+        return result.toString('base64');
+      } finally {view.destroy();}
+    });
+    const {info,data}=await sharp(Buffer.from(png,'base64')).removeAlpha().raw().toBuffer({resolveWithObject:true});
+    assert.equal(info.height,2500);
+    assert.deepEqual([...data.slice(0,3)],[255,0,0]);
+    assert.deepEqual([...data.slice(-3)],[0,0,255]);
+    const row=Math.floor(info.width/2)*3+info.width*3*2450;
+    assert.deepEqual([...data.slice(row,row+3)],[0,0,255]);
+  }
   console.log('Full-page PNG includes content below the viewport and rejects oversized pages');
 } finally {
   await desktop.close();

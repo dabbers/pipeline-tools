@@ -9,7 +9,10 @@ enum TextTools {
             switch step.toolID {
             case "text.qr-code": return try ImageTools.qrCode(step, text: input)
             case "text.speak": return try await SpeechTools.speak(step, text: input, progress: progress)
-            case "text.summarize", "text.ask-ai": return .text(try await LanguageTools.run(step, text: input, progress: progress))
+            case "text.translate": return .text(try await LanguageTools.translate(input, from: step["from"], to: step["to"]))
+            case "text.summarize", "text.ask-ai":
+                return .text(try await LanguageTools.run(instruction: step.toolID == "text.ask-ai" ? step["instruction"] : nil,
+                    style: step["style"], length: step["length"], text: input, progress: progress))
             default: break
             }
         }

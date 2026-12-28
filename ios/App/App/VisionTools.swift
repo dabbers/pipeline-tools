@@ -52,18 +52,3 @@ enum VisionTools {
         return png
     }
 }
-
-#if os(macOS)
-@main
-struct VisionCommand {
-    static func main() {
-        do {
-            let result = try VisionTools.process(CommandLine.arguments[1], data: Data(contentsOf: URL(fileURLWithPath: "source0")))
-            try result.write(to: URL(fileURLWithPath: "result"))
-        } catch {
-            FileHandle.standardError.write(Data(error.localizedDescription.utf8))
-            exit(1)
-        }
-    }
-}
-#endif

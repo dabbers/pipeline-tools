@@ -465,6 +465,11 @@ enum ToolRegistry {
                 text("language", "Voice", hint: "e.g. en-GB, blank to match the text"),
                 choice("rate", "Pace", ["slow", "normal", "fast"], "normal"),
              ]),
+        Tool(.text, "translate", "Translate using installed languages (iOS 26)", symbol: "translate",
+             in: [.text], out: .text, [
+                text("from", "Source language", hint: "en"),
+                text("to", "Target language", hint: "es"),
+             ]),
         Tool(.text, "summarize", "Summarize with the on-device Apple Intelligence model", symbol: "sparkles",
              in: [.text], out: .text, [
                 choice("length", "Length", ["one-line", "short", "detailed"], "short"),

@@ -80,6 +80,8 @@ try {
           return response.result;
         }
         const pass={password:'local-test'};
+        const barcode=await run('offline-label',[['developer/barcode'],['image/read-barcode']]);
+        if (barcode.data!=='offline-label') throw Error('Barcode round trip failed');
         const fixture=(base64,name)=>new File([Uint8Array.from(atob(base64),c=>c.charCodeAt(0))],name,{type:'application/octet-stream'});
         const encrypted=await run(new File(['Example\n'],'probe.txt',{type:'text/plain'}),[['files/zip-encrypted',pass]]);
         for (const [format,data] of Object.entries({...archives,zip:encrypted.data})) {

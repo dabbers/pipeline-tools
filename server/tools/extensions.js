@@ -54,7 +54,7 @@ export const extensions = [
   ...imageTools(async input => {
     const { data, info } = await sharp(input.data,{limitInputPixels:32000000}).rotate().toColourspace('srgb').ensureAlpha().raw().toBuffer({resolveWithObject:true});
     return { data, width:info.width, height:info.height };
-  }),
+  },()=>readFile(new URL(import.meta.resolve('zxing-wasm/full/zxing_full.wasm')))),
   tool('image/remove-metadata', 'Apply orientation and strip metadata', input => png(sharp(input.data).rotate().png().toBuffer()), [], 'image'),
   tool('image/blur', 'Apply Gaussian blur', (input, p) => png(sharp(input.data).blur(p.sigma).png().toBuffer()), [number('sigma', 5, .3, 100)], 'image'),
   tool('image/watermark', 'Add a text watermark at bottom right', (input, p) => {

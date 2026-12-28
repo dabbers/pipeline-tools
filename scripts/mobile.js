@@ -9,6 +9,7 @@ for (const file of ['worker-bundle.js','libarchive.wasm'])
 for (const file of ['index.esm.browser.js','pdfium.wasm'])
   await copyFile('node_modules/@hyzyla/pdfium/dist/'+file,'www/'+file);
 for (const file of ['markup.js','styles.css','app.js','workbench.js']) await copyFile('public/' + file, 'www/' + file);
+await copyFile('node_modules/zxing-wasm/dist/full/zxing_full.wasm','www/zxing_full.wasm');
 await copyFile('node_modules/@jspawn/qpdf-wasm/qpdf.wasm', 'www/qpdf.wasm');
 await copyFile('node_modules/pako/dist/pako.min.js', 'www/pako.min.js');
 const html = (await readFile('public/index.html', 'utf8'))

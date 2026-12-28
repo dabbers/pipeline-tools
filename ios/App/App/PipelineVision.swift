@@ -47,6 +47,7 @@ class PipelineController: CAPBridgeViewController {
         return data;
       } catch(error) {results[key]='Failed '+(error.message || String(error));}
     }
+    await check('barcode','local-label',[['developer/barcode',{format:'Aztec'}],['image/read-barcode']]);
     await check('qr','local iOS',[['developer/qr'],['image/read-qr']]);
     const secret={password:'fixture-only'};
     await check('pdf','**Local** Δ',[['docs/markdown-pdf'],['pdf/add-password',secret],['pdf/remove-password',secret],['pdf/text']]);

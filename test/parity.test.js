@@ -330,3 +330,23 @@ test('spoken audio becomes visible automatic captions and audio is retained',{sk
   const streams=JSON.parse(execFileSync('ffprobe',['-v','error','-show_streams','-of','json','pipe:0'],{input:result.data})).streams;
   assert.ok(streams.some(s=>s.codec_type==='audio'));
 });
+
+test('read independent EAN-13 bars in two orientations and decode generated 2D labels',async()=>{
+  // EAN-13 4006381333931 with L/G parity LGLLGG for the leading 4.
+  const bits='101'+'0001101'+'0100111'+'0101111'+'0111101'+'0001001'+'0110011'+'01010'+
+    '1000010'+'1000010'+'1000010'+'1110100'+'1000010'+'1100110'+'101';
+  const width=(bits.length+24)*4, height=160;
+  const bars=Buffer.alloc(width*height,255);
+  for(let y=10;y<150;y++) for (let x=0;x<bits.length;x++)
+    if (bits[x]==='1') bars.fill(0,y*width+48+x*4,y*width+52+x*4);
+  for (const angle of [0,90]) {
+    const data=await sharp(bars,{raw:{width,height,channels:1}}).rotate(angle).png().toBuffer();
+    const result=await step('image/read-barcode',{mimeType:'image/png',data},{output:'json'});
+    assert.deepEqual(JSON.parse(result.data),[{format:'EAN13',text:'4006381333931'}]);
+  }
+  for (const format of ['DataMatrix','Aztec','Code128','PDF417']) {
+    const input=await step('developer/barcode',text('BOX-12345'),{format});
+    const result=await step('image/read-barcode',input,{output:'json'});
+    assert.deepEqual(JSON.parse(result.data),[{format,text:'BOX-12345'}]);
+  }
+});

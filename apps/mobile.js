@@ -80,7 +80,7 @@ const engine = createEngine(catalog, { text: textTools, json: jsonTools }, [
     bitmap.close();
     const {data,width,height} = ctx.getImageData(0,0,canvas.width,canvas.height);
     return {data,width,height};
-  }),
+  },async()=>new Uint8Array(await (await fetch('/zxing_full.wasm')).arrayBuffer())),
   wifi(async value=>({type:'image',mimeType:'image/png',data:Buffer.from((await QRCode.toDataURL(value)).split(',')[1],'base64')})),
   tool('image/compress','Compress as JPEG',(input,p)=>render(input,{...p,format:'jpeg'}),[number('quality',75,1,100)],'image'),
   tool('image/rotate','Rotate clockwise',render,[choice('degrees','90','180','270')],'image'),

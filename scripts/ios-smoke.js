@@ -35,6 +35,7 @@ const cases = [
   'unpack | @zip | file.unzip',
   'sound | clip.mp4 | video.extract-audio > audio.convert format=wav',
   'frame | clip.mp4 | video.grab-frame ms=250',
+  'hevc | clip.mp4 | video.compress quality=high;codec=hevc > video.resize preset=480p',
   'shrink | clip.mp4 | video.compress quality=high;codec=h264 > video.resize preset=480p',
 ];
 writeFileSync(join(dir,'cases'),cases.join('\n'));
@@ -85,7 +86,13 @@ assert.match(bytes('extract').toString(),/Second/);
 assert.equal(files('unpack').length,2);
 assert.equal(bytes('sound').toString('ascii',8,12),'WAVE');
 assert.equal((await sharp(bytes('frame')).metadata()).height,720);
-const streams=JSON.parse(execFileSync('ffprobe',['-v','error','-show_streams','-of','json',files('shrink')[0]])).streams;
-assert.equal(streams.find(s=>s.codec_type==='video').height,480);
-assert.ok(streams.some(s=>s.codec_type==='audio'));
+for (const [name,codec] of [['hevc','hevc'],['shrink','h264']]) {
+  const file=files(name)[0];
+  const streams=JSON.parse(execFileSync('ffprobe',['-v','error','-show_streams','-of','json',file])).streams;
+  const video=streams.find(s=>s.codec_type==='video');
+  assert.equal(video.height,480);
+  assert.equal(video.codec_name,codec);
+  assert.ok(streams.some(s=>s.codec_type==='audio'));
+  execFileSync('ffmpeg',['-v','error','-xerror','-i',file,'-f','null','-']);
+}
 console.log('Native iOS output checks passed');

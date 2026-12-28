@@ -66,7 +66,7 @@ export const reference = [
   ["Mac", "Text & Speech", "Ask a Document", "text/ask"],
   ["Mac", "Text & Speech", "Word Counter", "text/word-count"],
   ["Mac", "Text & Speech", "Case Converter", "text/case"],
-  ["Mac", "Files", "QR Code", "developer/qr,image/read-qr,developer/wifi-qr"],
+  ["Mac", "Files", "QR Code", "developer/qr,image/read-qr,image/read-barcode,developer/barcode,developer/wifi-qr"],
   ["Mac", "Files", "Batch Rename", "files/rename"],
   ["Mac", "Files", "Find Duplicates", "files/duplicates"],
   ["Mac", "Files", "Zip & Unzip", "files/zip,files/unzip,files/list-zip,files/zip-encrypted"],

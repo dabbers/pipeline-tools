@@ -21,6 +21,7 @@ for (let i=0;i<180;i++) {
 if (!report) throw Error('Timed out waiting for WKWebView fixture results');
 console.log(report.slice(0,800));
 const results=JSON.parse(report);
+assert.equal(results.barcode,'local-label');
 assert.equal(results.qr,'local iOS');
 assert.equal(results.entry,Buffer.from('sample').toString('base64'));
 assert.deepEqual(results.size,[480,128]);

@@ -1,3 +1,4 @@
+import { barcodeTools } from './barcodes.js';
 import { inkField, paint } from './ink.js';
 import { erase, regions, regionsField } from './redaction.js';
 import { encode } from 'fast-png';
@@ -47,7 +48,7 @@ function frame(image,{padding,radius,background}) {
   return png({width,height,data});
 }
 
-export function imageTools(decode) {
+export function imageTools(decode,loadWasm) {
   const op = (id,label,fn,fields=[],out='image') => tool('image/'+id,label,async (input,p) =>
     fn(await decode(input),p),fields,'image',out);
   return [
@@ -63,6 +64,7 @@ export function imageTools(decode) {
       const start=4*(p.y*image.width+p.x);
       return { type:'text',data:'#'+Array.from(image.data.subarray(start,start+3),n=>n.toString(16).padStart(2,'0')).join('') };
     },point,'text'),
+    ...barcodeTools(decode,loadWasm),
     op('read-qr','Read a QR code from an image',({data,width,height}) => {
       const code=jsQR(new Uint8ClampedArray(data),width,height);
       if (!code) throw Error('No QR code found');

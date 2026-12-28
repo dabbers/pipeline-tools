@@ -1,0 +1,47 @@
+name: Windows functional checks
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/windows.yml
+      - scripts/windows-check.js
+      - scripts/desktop.js
+      - scripts/mac-smoke.js
+permissions:
+  contents: read
+jobs:
+  desktop:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --no-audit --no-fund
+      - name: Install FFmpeg and ffprobe
+        shell: pwsh
+        run: |
+          if (!(Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg -y --no-progress
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          ffmpeg -version
+          ffprobe -version
+      - name: Run local Windows workflows on generated files
+        run: node scripts/windows-check.js
+      - name: Package the Windows application
+        if: success() || failure()
+        run: npm run desktop
+      - name: Launch the packaged editor and verify its outputs
+        if: success() || failure()
+        run: node scripts/mac-smoke.js "dist/Pipeline Tools-win32-x64/pipeline-tools.exe"
+      - name: Run the engine and MCP suite
+        if: success() || failure()
+        run: npm test
+      - name: Exercise the fallback without host tools
+        if: success() || failure()
+        run: node scripts/fallback.js

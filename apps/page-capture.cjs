@@ -4,7 +4,7 @@ const { randomUUID } = require('node:crypto');
 // Keep untrusted pages out of the editor's session and block active content.
 function createPage(width=1280,height=800) {
   return new BrowserWindow({show:false,width,height,webPreferences:{
-    offscreen:process.platform==='linux',
+    offscreen:process.platform!=='darwin',
     partition:'export-'+randomUUID(),sandbox:true,contextIsolation:true,backgroundThrottling:false,
     nodeIntegration:false,javascript:false,webSecurity:true
   }});

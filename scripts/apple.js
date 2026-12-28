@@ -7,3 +7,5 @@ execFileSync('xcrun',['swiftc','-parse-as-library','-O','ios/App/App/VisionTools
   'native-ios/PipelineTools/Models/PipelineError.swift', 'native-ios/PipelineTools/Tools/LanguageTools.swift',
   'native-ios/PipelineTools/Tools/SpeechTools.swift', 'apps/AppleCommand.swift',
   '-o','apps/bin/pipeline-vision'],{stdio:'inherit'});
+execFileSync('xcrun',['swiftc','-parse-as-library','-O','apps/ClipboardHistory.swift',
+  '-o','apps/bin/pipeline-clipboard'],{stdio:'inherit'});

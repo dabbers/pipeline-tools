@@ -16,7 +16,7 @@ Use Node 24 LTS and npm. Run `npm ci` in the project directory first. The server
 | Native iPhone and iPad | Open `native-ios/PipelineTools.xcodeproj` in Xcode | SwiftUI editor, Shortcuts and share extension. See [native instructions](native-ios/README.md). |
 | Capacitor iPhone and iPad | `npm run ios` then `npx cap open ios` | Capacitor project in ios/App for Xcode |
 | Local browser | `npm run offline` | Static editor on 127.0.0.1 port 8000 or PORT. No upload or share API. |
-| Apple helper | `npm run apple` | Builds the Swift Vision, translation, speech and language helper for the local Node engine on macOS. Included automatically in native Mac packaging. |
+| Apple helper | `npm run apple` | Builds the Swift Vision, translation, speech and language helper for the local Node engine and the separate Mac clipboard window. Included automatically in native Mac packaging. |
 | Offline web assets | `npm run build` | www, used by iOS |
 | Tests | `npm test` | Engine, media, workspace and MCP tests |
 | Browser checks | `npm run build && node scripts/smoke.js` | Website and offline editor at 390px. Set CHROME_PATH to Chromium if needed. |
@@ -24,6 +24,8 @@ Use Node 24 LTS and npm. Run `npm ci` in the project directory first. The server
 Desktop builds are unsigned development packages. Keep their resources beside the executable. Cross-builds install the target's Sharp binaries. Use native macOS tooling for signing and notarization. For iOS choose a unique bundle ID and development team in Xcode, run on a device and verify the system share sheet before distribution. The generated Capacitor icon and splash assets are placeholders.
 
 In the shared editor, choose a source under **Receive**, then **Add Action**. Tap an action to configure it. **Edit** shows insertion, deletion and reordering controls. The title menu offers **Shrink video**, a preset that compresses and resizes to 480p. Use the play button to run. Search by action, tool ID or reference name with Ctrl/Command + K. To apply a pipeline independently to a folder of selected files, check **Run separately on each file**. The results arrive in one ZIP. Leave that box off for merges.
+
+On Mac, **Utilities → Clipboard history** starts an optional local session. New text and images from any application appear in a searchable window. Use Control Option V to show it, select a row and press Return to copy it. Paste with Command V in your target app. Pause before copying sensitive data. Apps do not always mark secrets. Closing the window, locking the Mac, sleeping or quitting ends the session and clears its in-memory history. The active system clipboard is unchanged when the session ends.
 
 The apps include PDFium, qpdf, English OCR, map data and a single-threaded FFmpeg WebAssembly fallback. Desktop and server prefer installed FFmpeg, ffprobe and Tesseract. The WASM media limit is 100 MiB of input per operation. Supported codecs and filters vary by build. Run `node scripts/fallback.js` to check the fallback independently. Before distributing packages, review third-party licenses, including GPL obligations for the FFmpeg core, and provide the required notices and corresponding source.
 

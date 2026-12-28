@@ -1,6 +1,6 @@
 // Only invoked from native menu clicks. Restrict all operations to fixed
 // settings and to applications explicitly chosen through the system picker.
-const { dialog, shell, app } = require('electron');
+const { dialog, shell, app, globalShortcut, powerMonitor } = require('electron');
 const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const { realpath, stat } = require('node:fs/promises');
@@ -8,6 +8,17 @@ const { join, dirname, basename } = require('node:path');
 const exec = promisify(execFile);
 
 module.exports = function macUtilities(win, action, confirm, info) {
+  const clipboard = require('./clipboard.cjs')({
+    globalShortcut, confirm, info, launch:()=>require('node:child_process').spawn(
+      join(__dirname,'bin','pipeline-clipboard'),[],{stdio:['pipe','ignore','ignore']})
+  });
+  powerMonitor.on('lock-screen',clipboard.stop);
+  powerMonitor.on('suspend',clipboard.stop);
+  win.once('closed',()=>{
+    powerMonitor.removeListener('lock-screen',clipboard.stop);
+    powerMonitor.removeListener('suspend',clipboard.stop);
+    clipboard.stop();
+  });
   async function pickApp() {
     const {filePaths} = await dialog.showOpenDialog(win,{
       defaultPath:'/Applications',properties:['openFile'],filters:[{name:'Application',extensions:['app']}]
@@ -30,6 +41,8 @@ module.exports = function macUtilities(win, action, confirm, info) {
   }
 
   return [
+    action('Clipboard history…',clipboard.open),
+    action('Stop and clear clipboard history',clipboard.stop),
     action('Show or hide hidden files in Finder',()=>changePreference('com.apple.finder','AppleShowAllFiles','Finder')),
     action('Toggle automatic Dock hiding',()=>changePreference('com.apple.dock','autohide','Dock')),
     action('Toggle Dock indicators for hidden apps',()=>changePreference('com.apple.dock','showhidden','Dock')),

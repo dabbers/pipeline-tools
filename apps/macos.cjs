@@ -61,15 +61,26 @@ module.exports = function macUtilities(win, action, confirm, info) {
       await exec('/usr/bin/tccutil',['reset',services[response-1],target.id]);
       await info('Permission reset','Quit and reopen '+basename(target.path)+' to request access.');
     }),
-    action('Review an app cache…',async()=>{
+    ...['Review an app cache…','Review app data before uninstalling…'].map((label,index)=>action(label,async()=>{
       const target=await pickApp();
       if (!target) return;
       const home=app.getPath('home');
       if (!['/Applications',join(home,'Applications')].includes(dirname(target.path)) ||
           app.getPath('exe').startsWith(target.path+'/')) throw Error('Choose another app in Applications.');
-      const result=await require('./mac-cache.cjs').reviewCache(home,target.id,confirm,path=>shell.trashItem(path));
-      if (result) await info('App cache',result);
-    }),
+      const {reviewCache,reviewData}=require('./mac-cache.cjs');
+      const choose=async items=>{
+        const {response}=await dialog.showMessageBox(win,{
+          message:basename(target.path)+' · '+target.id,
+          detail:'Choose one item to review. A matching name alone does not establish ownership. The application will stay installed.',
+          buttons:['Cancel',...items],cancelId:0,defaultId:0
+        });
+        return response-1;
+      };
+      const trash=path=>shell.trashItem(path);
+      const result=index ? await reviewData(home,target.id,choose,confirm,trash) :
+        await reviewCache(home,target.id,confirm,trash);
+      if (result) await info('App data',result);
+    })),
     action('Move an application to Trash…',async()=>{
       const target=await pickApp();
       if (!target) return;

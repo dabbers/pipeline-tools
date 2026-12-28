@@ -1,0 +1,94 @@
+#if DEBUG
+import Foundation
+
+/// Runs pipelines without the interface, for checking the tools from the command line:
+/// `-selfTest <cases file> -selfAssets <folder> -selfOut <folder>`.
+///
+/// Each line of the cases file is `name | inputs | steps`. Inputs are file names in the assets
+/// folder, `text:…` for typed text, or `@name` for the results of an earlier case, separated by
+/// commas. Steps are separated by ` > `, each `tool.id key=value;key=value`.
+enum SelfTest {
+    static func run(cases: String, assets: String, out: String) async {
+        let outFolder = URL(fileURLWithPath: out)
+        try? FileManager.default.createDirectory(at: outFolder, withIntermediateDirectories: true)
+        let log = outFolder.appendingPathComponent("results.txt")
+        try? "".write(to: log, atomically: true, encoding: .utf8)
+        func report(_ line: String) {
+            print("SELFTEST \(line)")
+            if let handle = try? FileHandle(forWritingTo: log) {
+                _ = try? handle.seekToEnd()
+                try? handle.write(contentsOf: Data((line + "\n").utf8))
+                try? handle.close()
+            }
+        }
+
+        let lines = ((try? String(contentsOfFile: cases, encoding: .utf8)) ?? "").components(separatedBy: "\n")
+        for line in lines where !line.trimmingCharacters(in: .whitespaces).isEmpty && !line.hasPrefix("#") {
+            let parts = line.components(separatedBy: " | ")
+            guard parts.count == 3 else {
+                report("BAD LINE \(line)")
+                continue
+            }
+            let name = parts[0].trimmingCharacters(in: .whitespaces)
+            let folder = outFolder.appendingPathComponent(name)
+            try? FileManager.default.removeItem(at: folder)
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+
+            var inputs: [PipeValue] = []
+            for item in parts[1].components(separatedBy: ",").map({ $0.trimmingCharacters(in: .whitespaces) }) where !item.isEmpty {
+                if item.hasPrefix("text:") {
+                    inputs.append(.text(String(item.dropFirst(5)).replacingOccurrences(of: "\\n", with: "\n").replacingOccurrences(of: "\\c", with: ",")))
+                } else if item.hasPrefix("@") {
+                    let source = outFolder.appendingPathComponent(String(item.dropFirst()))
+                    let files = ((try? FileManager.default.contentsOfDirectory(at: source, includingPropertiesForKeys: nil)) ?? [])
+                        .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+                    for file in files {
+                        if let copy = try? Temp.copy(file) { inputs.append(.load(fileURL: copy)) }
+                    }
+                } else if let copy = try? Temp.copy(URL(fileURLWithPath: assets).appendingPathComponent(item)) {
+                    inputs.append(.load(fileURL: copy))
+                } else {
+                    report("FAIL \(name) :: missing input \(item)")
+                }
+            }
+
+            let steps = parts[2].components(separatedBy: " > ").map { text -> Step in
+                let text = text.trimmingCharacters(in: .whitespaces)
+                let space = text.firstIndex(of: " ") ?? text.endIndex
+                var step = Step(toolID: String(text[..<space]))
+                for pair in text[space...].components(separatedBy: ";") {
+                    let kv = pair.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+                    if kv.count == 2 { step[kv[0].trimmingCharacters(in: .whitespaces)] = String(kv[1]) }
+                }
+                return step
+            }
+
+            let issues = PipelineRunner.check(steps: steps, input: Set(inputs.map(\.type))).issues
+            if !issues.isEmpty {
+                report("CHECK \(name) :: \(issues.values.joined(separator: " / "))")
+            }
+            let started = Date()
+            do {
+                let results = try await PipelineRunner.run(steps: steps, inputs: inputs) { _ in }
+                let named = PipelineModel.name(results, inputs: inputs, flow: name)
+                report("PASS \(name) :: \(named.count) output(s) in \(String(format: "%.1f", Date().timeIntervalSince(started))) s")
+                for (index, value) in named.enumerated() {
+                    if let url = value.url {
+                        try? FileManager.default.copyItem(at: url, to: folder.appendingPathComponent(url.lastPathComponent))
+                        let facts = (try? await FileTools.run(Step(toolID: "file.info", params: ["format": "json"]), on: value, number: 1).text) ?? ""
+                        report("    \(value.type.rawValue) " + facts.components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: " "))
+                    } else if let text = value.text {
+                        try? text.write(to: folder.appendingPathComponent("output-\(index + 1).txt"), atomically: true, encoding: .utf8)
+                        let shown = text.count > 400 ? text.prefix(400) + "…" : text[...]
+                        report("    text (\(text.count) chars): " + shown.replacingOccurrences(of: "\n", with: "⏎"))
+                    }
+                }
+            } catch {
+                report("FAIL \(name) :: \(error.localizedDescription)")
+            }
+            inputs.compactMap(\.url).forEach { try? FileManager.default.removeItem(at: $0) }
+        }
+        report("DONE")
+    }
+}
+#endif

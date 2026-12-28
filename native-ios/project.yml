@@ -1,0 +1,98 @@
+name: PipelineTools
+options:
+  bundleIdPrefix: com.dabbers
+  deploymentTarget:
+    iOS: "17.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.2.0"
+    CURRENT_PROJECT_VERSION: "2"
+    DEVELOPMENT_TEAM: 29ZTC6N63A
+    CODE_SIGN_STYLE: Automatic
+    TARGETED_DEVICE_FAMILY: "1,2"
+targets:
+  PipelineTools:
+    type: application
+    platform: iOS
+    sources:
+      - PipelineTools
+      - Shared
+    dependencies:
+      - target: ShareExtension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.dabbers.PipelineTools
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    entitlements:
+      path: PipelineTools/PipelineTools.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.dabbers.PipelineTools
+    info:
+      path: PipelineTools/Info.plist
+      properties:
+        CFBundleDisplayName: Pipeline
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        NSPhotoLibraryAddUsageDescription: Save processed videos and images to your photo library.
+        NSCameraUsageDescription: Take a photo or video to run a flow on. What you capture stays on this device.
+        NSMicrophoneUsageDescription: Record audio, or sound with videos, to run a flow on. Recordings stay on this device.
+        NSSpeechRecognitionUsageDescription: Transcribe steps turn speech into text. The audio is processed on this device and never leaves it.
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        # Lets the share extension bring the app forward.
+        CFBundleURLTypes:
+          - CFBundleURLName: com.dabbers.PipelineTools
+            CFBundleURLSchemes: [pipelinetools]
+        # "Open in Pipeline" for files in Files and other apps.
+        LSSupportsOpeningDocumentsInPlace: false
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Media and documents
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes:
+              - public.movie
+              - public.image
+              - public.audio
+              - com.adobe.pdf
+              - public.text
+              - public.json
+  ShareExtension:
+    type: app-extension
+    platform: iOS
+    sources:
+      - ShareExtension
+      - Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.dabbers.PipelineTools.ShareExtension
+    entitlements:
+      path: ShareExtension/ShareExtension.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.dabbers.PipelineTools
+    info:
+      path: ShareExtension/Info.plist
+      properties:
+        CFBundleDisplayName: Pipeline
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: ShareViewController
+          NSExtensionAttributes:
+            NSExtensionActivationRule:
+              NSExtensionActivationSupportsMovieWithMaxCount: 30
+              NSExtensionActivationSupportsImageWithMaxCount: 30
+              NSExtensionActivationSupportsFileWithMaxCount: 30
+              NSExtensionActivationSupportsWebURLWithMaxCount: 1
+              NSExtensionActivationSupportsText: true

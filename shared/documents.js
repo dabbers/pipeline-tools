@@ -3,8 +3,8 @@ import { erase, eraseMatches, regions, regionsField } from './redaction.js';
 import jpeg from 'jpeg-js';
 import { PDFiumLibrary } from '@hyzyla/pdfium/inline';
 import { PDFDocument, StandardFonts, degrees } from 'pdf-lib';
-import { Document, Paragraph, Packer } from 'docx';
-import { marked } from 'marked';
+import { Document, Paragraph, Packer, ImageRun } from 'docx';
+import { markdownPDF } from './markdown.js';
 import { encode } from 'fast-png';
 import JSZip from 'jszip';
 import { tool, number, string, choice } from './components.js';
@@ -68,37 +68,36 @@ async function redact({ data }, p) {
   return save(out);
 }
 
-async function markdown({ data }) {
-  const doc = await PDFDocument.create();
-  const normal = await doc.embedFont(StandardFonts.Helvetica);
-  const bold = await doc.embedFont(StandardFonts.HelveticaBold);
-  let page, y = 0;
-  function line(text, font, size) {
-    if (y < size + 45) { page = doc.addPage([612,792]); y = 750; }
-    y -= size * 1.35;
-    page.drawText(text, { x:42, y, font, size });
+async function word({data}, {mode}) {
+  const sections = [];
+  if (mode==='page images') {
+    await raster(data,2,(image,index,w,h) => {
+      if (Math.max(w,h)>1584) throw Error('Word supports pages up to 22 inches. Use editable text mode.');
+      // DOCX uses twips for paper sizes and 96 dpi for drawing extents.
+      const size = {width:Math.round(Math.min(w,h)*20),height:Math.round(Math.max(w,h)*20),
+        orientation:w>h?'landscape':'portrait'};
+      const position = {relative:'page',offset:0};
+      const picture = new ImageRun({type:'png',data:png(image),
+        transformation:{width:w*96/72,height:h*96/72},
+        floating:{horizontalPosition:position,verticalPosition:position,behindDocument:true},
+        altText:{title:'Page '+index,name:'Page '+index,description:'Rendered PDF page '+index}});
+      sections.push({properties:{page:{size,margin:{top:0,bottom:0,left:0,right:0,header:0,footer:0}}},
+        children:[new Paragraph({children:[picture],spacing:{after:0,before:0}})]});
+    });
+  } else {
+    let hasText = false;
+    await visit(data,page => {
+      const text=page.getText();
+      if (text.trim()) hasText=true;
+      sections.push({children:text.split(/\r?\n/).map(line=>new Paragraph(line))});
+    });
+    if (!hasText) throw Error('No embedded text. Choose page images or run OCR first.');
   }
-  for (const token of marked.lexer(data)) {
-    const font = token.type === 'heading' ? bold : normal;
-    const size = token.depth ? Math.max(14, 26 - token.depth * 2) : 11;
-    const content = token.text ?? token.raw;
-    for (const paragraph of content.split('\n')) {
-      let text = '';
-      for (const word of paragraph.split(/\s+/)) {
-        if (font.widthOfTextAtSize(text + ' ' + word, size) > 528) {
-          line(text, font, size);
-          text = '';
-        }
-        text += (text ? ' ' : '') + word;
-      }
-      line(text, font, size);
-    }
-    y -= 6;
-  }
-  return save(doc);
+  return { type:'binary',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    data:new Uint8Array(await Packer.toArrayBuffer(new Document({sections}))) };
 }
 
-export function documents(protect) {
+export function documents(protect,loadFont) {
   return [
     tool('pdf/compress','Losslessly repack, or rasterize pages to JPEG (loses editable and searchable text)', async ({data},p)=>{
       const doc = p.mode==='lossless' ? await PDFDocument.load(data,{updateMetadata:false}) : await PDFDocument.create();
@@ -126,12 +125,8 @@ export function documents(protect) {
       redact, [pageNumber, ...box,regionsField], 'pdf'),
     tool('pdf/redact-text','Erase every literal match in embedded text and rebuild all pages. Review scans and form values separately.',
       redact,[{...string('query'),secret:true},choice('match','ignore-case','case-sensitive')],'pdf'),
-    tool('pdf/word', 'Convert embedded PDF text into an editable Word document', async ({ data }) => {
-      const children = (await extract(data)).split(/\r?\n/).map(line => new Paragraph(line));
-      const doc = new Document({ sections: [{ children }] });
-      return { type: 'binary', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-        data: new Uint8Array(await Packer.toArrayBuffer(doc)) };
-    }, [], 'pdf', 'binary'),
+    tool('pdf/word','Create a Word document with editable text or preserve visual layout as page images',
+      word,[choice('mode','editable text','page images')],'pdf','binary'),
     tool('pdf/ink','Draw a visual signature in visible page points from top left. This does not certify the document.',async ({data},p)=>{
       const doc=await PDFDocument.load(data);
       drawSignature(doc,p.strokes);
@@ -161,7 +156,7 @@ export function documents(protect) {
       form.flatten();
       return save(doc);
     }, [string('fields')], 'pdf'),
-    tool('docs/markdown-pdf', 'Create a PDF from Markdown headings and text', markdown, [], 'text', 'pdf')
+    tool('docs/markdown-pdf', 'Typeset Markdown with headings, lists, tables, quotes and code', async ({data}) => pdf(await markdownPDF(data,loadFont)), [], 'text', 'pdf')
   ];
 }
 

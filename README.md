@@ -83,7 +83,7 @@ Restart the host or MCP server after changing configuration. For macOS apps laun
 | Feature | Requirements |
 | --- | --- |
 | Office conversions | LibreOffice on PATH as soffice and `PIPELINE_OFFICE=1`. Only enable for trusted documents. A separate temporary profile is used for each job. |
-| Download and print | In the desktop app, paste an HTTPS URL into Text, then choose an action under Utilities and confirm the domain. Use direct video links, or install yt-dlp for supported sites with a single MP4 stream. Use only material you may download. |
+| Download, print and full-page PNG | In the desktop app, paste an HTTPS URL into Text, then choose an action under Utilities and confirm the domain. Use direct video links, or install yt-dlp for supported sites with a single MP4 stream. Use only material you may download. |
 | Face blur | Python environment with opencv-python-headless. Enable `faces`. Review every face before sharing. |
 | Background removal | OpenCV, numpy, onnxruntime and `PIPELINE_U2NET` pointing to local U²-Net ONNX weights. Enable `background`. |
 | Translation | argostranslate with the source and target language packs installed. Enable `translation`. |

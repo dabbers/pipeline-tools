@@ -33,7 +33,7 @@ export const extensions = [
     worker.once('message', resolve);
     worker.once('error', reject);
     worker.once('exit', () => reject(Error('PDF operation failed')));
-  })),
+  }),()=>readFile(new URL(import.meta.resolve('dejavu-fonts-ttf/ttf/DejaVuSans.ttf')))),
   ...portable, ...optional,
   ...(installed('ffmpeg') ? mediaTools.filter(t =>
     (!['subtitles','subtitle-file'].includes(t.name) || hasSubtitles) &&

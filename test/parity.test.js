@@ -209,3 +209,50 @@ test('WebVTT upload shifts cues and paints only the top of the selected frames',
   await assert.rejects(step('video/subtitles',video,{srt:'invalid'}),{message:/timestamps/});
   await assert.rejects(step('video/subtitle-file',[video,vtt],{offset:-1}),{message:/No captions/});
 });
+
+test('Markdown preserves styled content and wraps long code across pages',async()=>{
+  const md=['# Status Δ','', '**Ready** and *reviewed*', '', '- [x] проверено', '- [ ] more', '',
+    '> Example', '', '| Task | Qty |', '|---|---|', '| Local | 25 |', '', '![alt](https://example.invalid/pixel)',
+    '', '~~~', 'a'.repeat(150), ...Array(60).fill('  line()'), '~~~'].join('\n');
+  const result=await step('docs/markdown-pdf',text(md));
+  const extracted=(await step('pdf/text',result)).data;
+  for(const word of ['Status','Δ','Ready','reviewed','проверено','Example','Task','Qty','Local','25','alt'])
+    assert.ok(extracted.includes(word),word+' not found in '+extracted.slice(0,250));
+  assert.doesNotMatch(extracted,/\*\*|example.invalid|~~~|\| Task/);
+  assert.equal(extracted.match(/line\(\)/g).length,60);
+  assert.match(extracted,/a{50,100}\s+a{50,100}/);
+  assert.equal((await PDFDocument.load(result.data)).getPageCount(),2);
+});
+
+async function visualWord() {
+  const source=await PDFDocument.create();
+  const {rgb}=await import('pdf-lib');
+  source.addPage([360,540]).drawRectangle({x:0,y:0,width:180,height:540,color:rgb(1,0,0)});
+  source.addPage([540,360]).drawRectangle({x:270,y:0,width:270,height:360,color:rgb(0,0,1)});
+  const input={mimeType:'application/pdf',data:await source.save()};
+  await assert.rejects(step('pdf/word',input),{message:/OCR/});
+  return step('pdf/word',input,{mode:'page images'});
+}
+
+test('Word preserves scanned pages as images in separate paper sizes',async()=>{
+  const zip=await JSZip.loadAsync((await visualWord()).data);
+  const xml=await zip.file('word/document.xml').async('string');
+  assert.match(xml,/w:w="7200" w:h="10800"/);
+  assert.match(xml,/w:w="10800" w:h="7200"/);
+  assert.equal(zip.file(/^word\/media\/.*png$/).length,2);
+});
+
+test('Word image layout round trips through LibreOffice', {skip:process.env.PIPELINE_OFFICE!=='1'||!installed('soffice')},async()=>{
+  const converted=await step('docs/docx',await visualWord());
+  const pages=(await PDFDocument.load(converted.data)).getPages();
+  assert.equal(pages.length,2);
+  assert.ok(Math.abs(pages[0].getHeight()-540)<1);
+  assert.ok(Math.abs(pages[1].getWidth()-540)<1);
+  const {raster}=await import('../shared/documents.js');
+  await raster(converted.data,1,({data,width,height},i)=>{
+    const pixel=f=>[...data.slice(4*(Math.floor(width*f)+width*Math.floor(height/2)),4*(Math.floor(width*f)+width*Math.floor(height/2))+3)];
+    const left=pixel(.25),right=pixel(.75);
+    assert.ok((i===1?right:left).every(channel=>channel>245));
+    assert.ok(i===1?left[0]>245&&left[1]<10:right[0]<10&&right[2]>245);
+  });
+});

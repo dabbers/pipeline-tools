@@ -86,7 +86,7 @@ try {
           const result=await run(fixture(data,'test.'+format),[['files/unzip',{entry:'probe.txt',...pass}]]);
           if (atob(result.data)!=='Example\n') throw Error('Invalid '+format+' output');
         }
-        const pdf=await run('Hello',[['docs/markdown-pdf'],['pdf/add-password',pass],['pdf/remove-password',pass],['pdf/text']]);
+        const pdf=await run('**Hello** Δ',[['docs/markdown-pdf'],['pdf/add-password',pass],['pdf/remove-password',pass],['pdf/text']]);
         const canvas=document.createElement('canvas');
         canvas.width=500;canvas.height=120;
         const ctx=canvas.getContext('2d');
@@ -108,7 +108,7 @@ try {
       const pixels=await sharp(await frames.file('frame-000001.png').async('nodebuffer'))
         .extract({left:210,top:0,width:80,height:28}).greyscale().raw().toBuffer();
       assert.ok(pixels.some(pixel=>pixel<180),'Caption outline should appear above the original text');
-      assert.deepEqual(results,['Hello','HELLO','image/gif','R0lG']);
+      assert.deepEqual(results,['Hello Δ','HELLO','image/gif','R0lG']);
       console.log('Offline PDF password, OCR, GIF, captions and frame export passed');
     }
     await page.click('.flow-menu summary');

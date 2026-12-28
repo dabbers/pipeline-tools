@@ -59,7 +59,8 @@ const apple = vision ? visionTools(async (action,data)=>{
 }) : [];
 
 const engine = createEngine(catalog, { text: textTools, json: jsonTools }, [
-  ...documents(async (...args) => protect(await (await fetch('/qpdf.wasm')).arrayBuffer(), ...args)),
+  ...documents(async (...args) => protect(await (await fetch('/qpdf.wasm')).arrayBuffer(), ...args),
+    async ()=>(await fetch('/DejaVuSans.ttf')).arrayBuffer()),
   ...apple, ...mobileMedia, ...mobilePDF, ...portable,
   ...fileTools(async ({data}, algorithm) => {
     const bytes = typeof data === 'string' ? new TextEncoder().encode(data) : data;

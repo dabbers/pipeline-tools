@@ -69,7 +69,7 @@ export const reference = [
   ["Mac", "Files", "QR Code", "developer/qr,image/read-qr,developer/wifi-qr"],
   ["Mac", "Files", "Batch Rename", "files/rename"],
   ["Mac", "Files", "Find Duplicates", "files/duplicates"],
-  ["Mac", "Files", "Zip & Unzip", "files/zip,files/unzip"],
+  ["Mac", "Files", "Zip & Unzip", "files/zip,files/unzip,files/list-zip,files/zip-encrypted"],
   ["Mac", "Files", "Organize Downloads", "files/organize"],
   ["Mac", "Mac", "Network Speed Test", "@network"],
   ["Mac", "Mac", "Clipboard History", "@clipboard"],

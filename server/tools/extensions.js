@@ -1,3 +1,4 @@
+import nodeEndpoint from 'comlink/dist/esm/node-adapter.mjs';
 import { readFile } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 import { wasmMedia } from '../../shared/wasm-media.js';
@@ -44,7 +45,11 @@ export const extensions = [
   }, data=>Buffer.from(data)) : []),
   wifi(value=>png(QRCode.toBuffer(value))),
   tool('developer/qr', 'Generate a QR code as PNG', input => png(QRCode.toBuffer(String(input.data))), [], 'text', 'image'),
-  ...fileTools(hash,['sha256','sha512','md5']),
+  ...fileTools(hash,['sha256','sha512','md5'],()=>{
+    const worker=new Worker(new URL(import.meta.resolve('libarchive.js/dist/worker-bundle-node.mjs')),
+      {execArgv:[],stdout:true,stderr:true});
+    return {worker,endpoint:nodeEndpoint(worker)};
+  }),
   ...imageTools(async input => {
     const { data, info } = await sharp(input.data,{limitInputPixels:32000000}).rotate().toColourspace('srgb').ensureAlpha().raw().toBuffer({resolveWithObject:true});
     return { data, width:info.width, height:info.height };

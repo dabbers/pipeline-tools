@@ -4,6 +4,8 @@ import { mkdir, copyFile, readFile, writeFile } from 'node:fs/promises';
 await mkdir('www', { recursive: true });
 await copyFile('node_modules/dejavu-fonts-ttf/ttf/DejaVuSans.ttf','www/DejaVuSans.ttf');
 await copyFile('node_modules/dejavu-fonts-ttf/LICENSE','www/DejaVu-LICENSE.txt');
+for (const file of ['worker-bundle.js','libarchive.wasm'])
+  await copyFile('node_modules/libarchive.js/dist/'+file,'www/'+file);
 for (const file of ['styles.css','app.js','workbench.js']) await copyFile('public/' + file, 'www/' + file);
 await copyFile('node_modules/@jspawn/qpdf-wasm/qpdf.wasm', 'www/qpdf.wasm');
 await copyFile('node_modules/pako/dist/pako.min.js', 'www/pako.min.js');

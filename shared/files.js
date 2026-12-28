@@ -1,3 +1,4 @@
+import { archiveTools } from './archives.js';
 import JSZip from 'jszip';
 import { tool, string, choice, number } from './components.js';
 
@@ -16,7 +17,7 @@ const archive = (id, label, filename, params=[]) => tool('files/' + id, label, a
   return { type:'binary', mimeType:'application/zip', data: await zip.generateAsync({ type:'uint8array', compression:'DEFLATE' }) };
 }, params, types, 'binary', true);
 
-export function fileTools(hash, algorithms) {
+export function fileTools(hash, algorithms, createWorker) {
   return [
     tool('files/hash','Compute a file checksum',async (input,p) => ({ type:'text', data:await hash(input,p.algorithm) }),
       [choice('algorithm',...algorithms)],types,'text'),
@@ -50,27 +51,6 @@ export function fileTools(hash, algorithms) {
       choice('case','keep','lower','upper'),number('start',1,0,99999999),number('digits',1,1,12))),
     archive('zip','Compress selected files into a ZIP',name),
     archive('organize','Organize downloads into folders in a new ZIP',(file,i) => file.type + '/' + name(file,i)),
-    tool('files/list-zip','List ZIP entries',async ({ data }) =>
-      json(Object.keys((await JSZip.loadAsync(data)).files)), [], 'binary','text'),
-    tool('files/unzip','Extract one ZIP entry by name to a new output',async ({ data },{ entry }) => {
-      const file = (await JSZip.loadAsync(data)).file(entry);
-      if (!file || file.dir) throw Error('Entry not found');
-      const chunks = [];
-      let size = 0;
-      await new Promise((resolve,reject) => {
-        const stream = file.internalStream('uint8array');
-        stream.on('data',chunk => {
-          size += chunk.length;
-          if (size > 100 * 1024 * 1024) {
-            stream.pause();
-            reject(Error('Entry exceeds 100 MiB'));
-          } else chunks.push(chunk);
-        }).on('error',reject).on('end',resolve).resume();
-      });
-      const bytes = new Uint8Array(size);
-      let offset = 0;
-      for (const chunk of chunks) { bytes.set(chunk,offset); offset += chunk.length; }
-      return { type:'binary', mimeType:'application/octet-stream', data:bytes };
-    },[string('entry')],'binary','binary')
+    ...archiveTools(createWorker,types,name)
   ];
 }

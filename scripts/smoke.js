@@ -1,3 +1,4 @@
+import archives from '../test/archives.json' with {type:'json'};
 import { chromium } from 'playwright-core';
 import express from 'express';
 import assert from 'node:assert/strict';
@@ -62,12 +63,12 @@ try {
     await page.locator('[data-param=password]').blur();
     assert.equal(new URL(page.url()).search,'');
     if (host === mobile) {
-      const results = await page.evaluate(async () => {
+      const results = await page.evaluate(async archives => {
         async function run(input, steps) {
           const form=new FormData();
           form.set('options','{}');
           form.set('pipeline',JSON.stringify({steps:steps.map(([tool,params],i)=>({
-            id:'s'+i,tool,params,input:{type:i?'previous':typeof input==='string'?'text':tool==='image/gif'?'multi-upload':'upload'}
+            id:'s'+i,tool,params,input:{type:i?'previous':typeof input==='string'?'text':['image/gif','files/zip-encrypted'].includes(tool)?'multi-upload':'upload'}
           }))}));
           form.set(typeof input==='string'?'text':'file',input);
           const response=await window.localTools.execute(form);
@@ -75,6 +76,12 @@ try {
           return response.result;
         }
         const pass={password:'local-test'};
+        const fixture=(base64,name)=>new File([Uint8Array.from(atob(base64),c=>c.charCodeAt(0))],name,{type:'application/octet-stream'});
+        const encrypted=await run(new File(['Example\n'],'probe.txt',{type:'text/plain'}),[['files/zip-encrypted',pass]]);
+        for (const [format,data] of Object.entries({...archives,zip:encrypted.data})) {
+          const result=await run(fixture(data,'test.'+format),[['files/unzip',{entry:'probe.txt',...pass}]]);
+          if (atob(result.data)!=='Example\n') throw Error('Invalid '+format+' output');
+        }
         const pdf=await run('Hello',[['docs/markdown-pdf'],['pdf/add-password',pass],['pdf/remove-password',pass],['pdf/text']]);
         const canvas=document.createElement('canvas');
         canvas.width=500;canvas.height=120;
@@ -86,7 +93,7 @@ try {
         const ocr=await run(image,[['image/ocr']]);
         const gif=await run(image,[['image/gif']]);
         return [pdf.data,ocr.data.trim(),gif.mimeType,gif.data.slice(0,4)];
-      });
+      },archives);
       assert.deepEqual(results,['Hello','HELLO','image/gif','R0lG']);
       console.log('Offline PDF password, OCR and GIF passed');
     }

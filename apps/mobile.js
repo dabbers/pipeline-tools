@@ -65,7 +65,10 @@ const engine = createEngine(catalog, { text: textTools, json: jsonTools }, [
     const bytes = typeof data === 'string' ? new TextEncoder().encode(data) : data;
     const digest = await crypto.subtle.digest(algorithm === 'sha256' ? 'SHA-256' : 'SHA-512', bytes);
     return Buffer.from(digest).toString('hex');
-  }, ['sha256','sha512']),
+  }, ['sha256','sha512'],()=>{
+    const worker=new Worker('/worker-bundle.js',{type:'module'});
+    return {worker,endpoint:worker};
+  }),
   ...imageTools(async input => {
     const bitmap = await createImageBitmap(new Blob([input.data], { type: input.mimeType }));
     const canvas = document.createElement('canvas');
